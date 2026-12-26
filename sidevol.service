@@ -1,5 +1,7 @@
 [Unit]
 Description=Volume control with held mouse buttons
+# Every change of a setting restarts it, so many starts in a row are normal.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/local/bin/sidevold

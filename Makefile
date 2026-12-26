@@ -7,10 +7,6 @@ test: sidevold
 	python3 test.py
 
 install: sidevold
-	# Left over from before there was a single service. Can go before the first release.
-	systemctl stop 'sidevol@*'
-	rm -f /etc/udev/rules.d/90-sidevol.rules /etc/systemd/system/sidevol@.service
-	udevadm control --reload
 	install -Dm755 sidevold /usr/local/bin/sidevold
 	install -Dm755 sidevol /usr/local/bin/sidevol
 	install -Dm644 sidevol.service /etc/systemd/system/sidevol.service

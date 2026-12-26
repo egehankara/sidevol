@@ -33,11 +33,16 @@ case $#:$1 in
     1:horizontal | 1:ho) name=DIRECTION value=horizontal ;;
     2:sensitivity | 2:se) number "$2" 1 && name=SENSITIVITY value=$2 ;;
     2:step | 2:st) number "$2" 0 && name=VOLUME_STEP value=$2 ;;
-    1:keybinds | 1:ke) name=BUTTONS learn=--learn which='two mouse buttons or keys to hold, for example back and forward' ;;
-    1:single | 1:si) name=BUTTONS learn=--learn-one which='mouse button or key to hold' ;;
+    1:keybinds | 1:ke) name=BUTTONS learn=--learn which='two mouse buttons or keys to hold, for example back and forward' hold='each one' ;;
+    1:single | 1:si) name=BUTTONS learn=--learn-one which='mouse button or key to hold' hold=it ;;
     1:-h | 1:--help | 1:help | 1:he) usage; exit ;;
     *) false ;;
 esac || { usage >&2; exit 2; }
+
+if [ "$name" = VOLUME_STEP ] && [ "$value" != 0 ] && ! command -v wpctl > /dev/null; then
+    echo "A step above 0 needs the wpctl command, which comes with WirePlumber." >&2
+    exit 1
+fi
 
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 
@@ -47,7 +52,7 @@ if [ "$name" = BUTTONS ]; then
     trap 'systemctl start sidevol' EXIT
     systemctl stop sidevol
     echo "Choose the $which."
-    echo "Hold it until its name appears. Esc cancels."
+    echo "Hold $hold until its name appears. Esc cancels."
     value=$(/usr/local/bin/sidevold $learn /dev/input/event*) || exit 1
 fi
 

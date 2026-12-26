@@ -6,7 +6,6 @@
 // Settings come from the environment, see sidevol.conf.
 #include <errno.h>
 #include <fcntl.h>
-#include <glob.h>
 #include <grp.h>
 #include <libevdev/libevdev-uinput.h>
 #include <limits.h>
@@ -23,10 +22,11 @@
 #include <unistd.h>
 
 #define HOLD_MS 200 // one button alone is held back this long, waiting for the other one
-#define START 50 // with a single button, smaller movements still count as a normal press
+#define START 50 // with a single button, smaller movements and quick clicks still count as a normal press
 #define RETRY_MS 50
 #define LEARN_MS 30000
 #define MAX 32
+#define NODES 1024 // Linux makes no more /dev/input/event* than this
 #define COMBO 6 // keys that one button may send together, like Ctrl+C
 
 typedef struct {
@@ -52,7 +52,7 @@ typedef struct { // what one button sends
 static Device devices[MAX];
 static Key keys[2 * COMBO]; // everything the chosen buttons send; the gesture needs all of it down
 static int key_count, queue[2 * COMBO], queued; // the queue holds keys back
-static int watching, single, gesture, moved, steps;
+static int watching, single, gesture, moved, aside, steps;
 static int horizontal, distance, percent;
 static Device *mover;
 static long deadline;
@@ -84,8 +84,11 @@ static void set_volume(int change) {
         setenv("XDG_RUNTIME_DIR", runtime, 1);
         snprintf(amount, sizeof amount, "%d%%%c", abs(change), change > 0 ? '+' : '-');
         // The mouse waits for this, so a hung sound server must not block it.
-        execlp("timeout", "timeout", "1", "wpctl", "set-volume", "-l", "1.0",
-               "@DEFAULT_AUDIO_SINK@", amount, NULL);
+        // The limit is only for louder: it would also pull a volume above 100% straight down to 100%.
+        if (change > 0)
+            execlp("timeout", "timeout", "1", "wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", amount, NULL);
+        else
+            execlp("timeout", "timeout", "1", "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", amount, NULL);
         _exit(127);
     }
     if (pid > 0) waitpid(pid, NULL, 0);
@@ -137,7 +140,7 @@ static void press(Key *k, Device *d, int down) {
     } else if (down) {
         if (!queued) {
             deadline = now_ms() + HOLD_MS;
-            moved = 0;
+            moved = aside = 0;
         }
         queue[queued++] = k - keys;
     } else {
@@ -172,13 +175,16 @@ static void handle(Device *d, const struct input_event *e) {
     // A single button waits, however long it is held, until it moves the volume, is let go or gets combined with something.
     int waiting = single && queued == key_count;
     if (waiting && e->type == EV_REL && e->code != REL_X && e->code != REL_Y) send_queue(); // like Ctrl + wheel
+    if (waiting && now_ms() < deadline) waiting = 0; // the mouse may move during a quick click
     if ((waiting || (gesture && keys_down() == key_count)) && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
-        if (horizontal && e->code == REL_X) moved += e->value;
-        if (!horizontal && e->code == REL_Y) moved -= e->value; // negative when moving forward
+        if (e->code != (horizontal ? REL_X : REL_Y)) aside += e->value;
+        else moved += horizontal ? e->value : -e->value; // negative when moving forward
         if (waiting) {
             if (abs(moved) >= START) {
                 gesture = 1;
                 moved = queued = 0;
+            } else if (abs(aside) >= START) { // going the other way, a little drift is not volume
+                moved = aside = 0;
             }
             libevdev_uinput_write_event(d->out, e->type, e->code, e->value);
             return;
@@ -210,10 +216,10 @@ static int is_needed(struct libevdev *dev, const char *path) {
 }
 
 static int anything_held(int fd) {
-    unsigned char keys[KEY_MAX / 8 + 1] = {0};
-    ioctl(fd, EVIOCGKEY(sizeof keys), keys);
-    for (unsigned i = 0; i < sizeof keys; i++)
-        if (keys[i]) return 1;
+    unsigned char bits[KEY_MAX / 8 + 1] = {0};
+    ioctl(fd, EVIOCGKEY(sizeof bits), bits);
+    for (unsigned i = 0; i < sizeof bits; i++)
+        if (bits[i]) return 1;
     return 0;
 }
 
@@ -294,16 +300,22 @@ static void copy_lights(Device *d) {
 }
 
 static int run(int count, char **paths) {
+    // IN_ATTRIB: without root, a new device can only be opened once udev has set its permissions.
+    // Only new devices are looked at. Opening them all takes long enough to see the pointer stop.
+    static char look[NODES];
     int notify = -1, scan = 1;
-    if (watching && ((notify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0 || inotify_add_watch(notify, "/dev/input", IN_CREATE) < 0))
+    if (watching || count > NODES) count = NODES;
+    memset(look, 1, sizeof look);
+    if (watching && ((notify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0 || inotify_add_watch(notify, "/dev/input", IN_CREATE | IN_ATTRIB) < 0))
         return perror("/dev/input"), 1;
     for (;;) {
         if (scan) {
-            glob_t g = {0};
             scan = 0;
-            if (watching) glob("/dev/input/event*", 0, NULL, &g);
-            for (int i = 0; i < (watching ? (int)g.gl_pathc : count); i++) scan |= take(watching ? g.gl_pathv[i] : paths[i]);
-            globfree(&g);
+            for (int i = 0; i < count; i++) {
+                char path[32];
+                snprintf(path, sizeof path, "/dev/input/event%d", i);
+                if (look[i]) scan |= look[i] = take(watching ? path : paths[i]);
+            }
         }
         if (steps) apply_steps();
         long wait = scan ? RETRY_MS : -1;
@@ -328,8 +340,15 @@ static int run(int count, char **paths) {
             if (p[2 * i].revents) drain(&devices[i]);
         }
         if (p[2 * MAX].revents) {
-            char events[4096];
-            while (read(notify, events, sizeof events) > 0) scan = 1;
+            _Alignas(struct inotify_event) char events[4096];
+            ssize_t length;
+            while ((length = read(notify, events, sizeof events)) > 0)
+                for (char *at = events; at < events + length;) {
+                    struct inotify_event *new = (struct inotify_event *)at;
+                    int i;
+                    if (new->len && sscanf(new->name, "event%d", &i) == 1 && i >= 0 && i < NODES) look[i] = scan = 1;
+                    at += sizeof *new + new->len;
+                }
         }
     }
 }
@@ -380,10 +399,10 @@ static int read_combo(char *text, Combo *c) {
 }
 
 static void read_buttons(void) {
-    const char *setting = getenv("BUTTONS");
+    const char *wanted = getenv("BUTTONS");
     char text[512];
     Combo c[2];
-    int length = snprintf(text, sizeof text, "%s", setting && *setting ? setting : "BTN_SIDE,BTN_EXTRA");
+    int length = snprintf(text, sizeof text, "%s", wanted && *wanted ? wanted : "BTN_SIDE,BTN_EXTRA");
     char *second = strchr(text, ',');
     if (second) *second++ = 0;
     single = !second;
@@ -424,15 +443,9 @@ static int next_key(struct pollfd *p, int n, long end, struct input_event *e) {
     }
 }
 
-// Asks for one or two buttons, one after the other. The devices are grabbed, so nothing else reacts.
-static int learn(int wanted, int count, char **paths) {
-    struct pollfd p[64];
-    struct libevdev *devs[64];
-    const char *nodes[64];
-    Combo chosen[2];
-    struct { int device, code, attempt; } down[64];
-    int n = 0, downs = 0, attempt = 0, again = 0, i = 0;
-    struct input_event e;
+// Takes every mouse and keyboard, up to 64. Returns how many.
+static int grab_inputs(int count, char **paths, struct pollfd *p, struct libevdev **devs, const char **nodes) {
+    int n = 0;
     for (int i = 0; i < count && n < 64; i++) {
         int fd = open(paths[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC), keyboard = 0;
         if (fd < 0) continue;
@@ -451,6 +464,19 @@ static int learn(int wanted, int count, char **paths) {
             close(fd);
         }
     }
+    return n;
+}
+
+// Asks for one or two buttons, one after the other. The devices are grabbed, so nothing else reacts.
+static int learn(int wanted, int count, char **paths) {
+    struct pollfd p[64];
+    struct libevdev *devs[64];
+    const char *nodes[64];
+    Combo chosen[2];
+    struct { int device, code, attempt; } down[64];
+    int downs = 0, attempt = 0, again = 0, i = 0;
+    struct input_event e;
+    int n = grab_inputs(count, paths, p, devs, nodes);
     if (!n) return fprintf(stderr, "No mouse or keyboard found, or another program is holding them.\n"), 1;
 
     for (int k = 0; k < wanted;) {
@@ -526,7 +552,7 @@ static int learn(int wanted, int count, char **paths) {
         for (int d = 0; !e.value && d < downs; d++)
             if (down[d].device == i && down[d].code == e.code) down[d--] = down[--downs];
     for (int k = 0; k < wanted; k++) {
-        for (int i = 0; i < chosen[k].count; i++) printf("%s%s", i ? "+" : k ? "," : "", libevdev_event_code_get_name(EV_KEY, chosen[k].codes[i]));
+        for (int c = 0; c < chosen[k].count; c++) printf("%s%s", c ? "+" : k ? "," : "", libevdev_event_code_get_name(EV_KEY, chosen[k].codes[c]));
         if (chosen[k].vendor || chosen[k].product) printf("@%04x:%04x", chosen[k].vendor, chosen[k].product);
     }
     printf("\n");

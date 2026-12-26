@@ -1,5 +1,5 @@
 """End-to-end check with a fake mouse. Needs python-evdev and access to /dev/uinput."""
-import os, subprocess, tempfile, time
+import os, select, subprocess, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from evdev import InputDevice, UInput, ecodes as e, list_devices
@@ -129,7 +129,10 @@ with sidevol(BUTTONS="BTN_SIDE"):
     time.sleep(0.25)
     assert got() == [move(-20)], "a single button waits for as long as it is held"
     send(move(-20), release(BACK)); assert got() == [move(-20), *tap(BACK)], "small movements do not count"
-    send(press(BACK), move(-60), move(-200)); assert got() == [move(-60), *tap(UP) * 2], "louder"
+    send(press(BACK), move(-300), release(BACK)); assert got() == [move(-300), *tap(BACK)], "a quick click while the mouse moves"
+    send(press(BACK)); time.sleep(0.25)
+    send(*[slide(60), move(-5)] * 14); assert got() == [slide(60), move(-5)] * 14, "a little drift while going sideways"
+    send(move(-60), move(-200)); assert got() == [move(-60), *tap(UP) * 2], "louder"
     send(move(100)); assert got() == tap(DOWN), "quieter"
     send(release(BACK), move(-200)); assert got() == [move(-200)], "no click afterwards"
     send(press(BACK), slide(300), release(BACK)); assert got() == [slide(300), *tap(BACK)], "the other direction is not volume"
@@ -159,7 +162,9 @@ with daemon(mouse.device.path, extra.device.path, BUTTONS="KEY_LEFTCTRL+KEY_C@12
     assert combo(release(V), release(C), release(CTRL)) == []
 with daemon(mouse.device.path, extra.device.path, BUTTONS="KEY_LEFTCTRL+KEY_C@1209:7a5e"):
     mouse_copy, extra_copy = copy_of(mouse), copy_of(extra)
-    assert combo(press(CTRL), press(C)) == [] and on(mouse, mouse_copy, move(-50), move(-100)) == [move(-50), *tap(UP)]
+    assert combo(press(CTRL), press(C)) == []
+    time.sleep(0.25)
+    assert on(mouse, mouse_copy, move(-50), move(-100)) == [move(-50), *tap(UP)]
     assert combo(release(C), release(CTRL)) == [], "a combo as the single button"
     assert combo(press(CTRL), press(C), release(C), release(CTRL)) == [press(CTRL), *tap(C), release(CTRL)]
     assert combo(press(CTRL)) == []
@@ -177,13 +182,32 @@ with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e") as proc:
         assert got() == tap(UP), "a mouse plugged in later works"
         fake.close()  # with both buttons still down
         time.sleep(0.3)
-    fake = UInput(MOUSE, name=NAME, vendor=0x1209, product=0x7A5E)
-    send(press(e.BTN_MIDDLE))
+    fake = plug()
+    clone = copy_of(fake)
+    other = threading.Timer(0.1, plug, ("sidevol test other", 0x7A60, KEYBOARD))
+    other.start()
+    slowest = 0
+    for _ in range(100):  # half a second, with another device plugged in meanwhile
+        start = time.monotonic()
+        send(move(1))
+        select.select([clone], [], [], 1)
+        slowest = max(slowest, time.monotonic() - start)
+        time.sleep(0.005)
+        while clone.read_one():
+            pass
+    assert slowest < 0.08, f"the pointer stopped for {slowest:.3f} s"
+    other.join()
+    fake.close()
+    time.sleep(0.3)
+    assert proc.poll() is None
+
+fake = plug()
+send(press(e.BTN_MIDDLE))
+with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e"):
     time.sleep(0.4)
     assert sum(InputDevice(p).name == NAME for p in list_devices()) == 1, "not taken while a button is down"
     send(release(e.BTN_MIDDLE))
     clone = copy_of(fake)
-    assert proc.poll() is None
     fake.close()
 
 def learn(*events, option="--learn"):
@@ -242,7 +266,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert got() == [], "no volume keys when the amount is set"
         send(release(BACK), release(FWD))
     with open(f"{tmp}/log") as f:
-        assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
+        assert f.read().split("\n")[:-1] == ["set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6%+", "set-volume @DEFAULT_AUDIO_SINK@ 3%-"]
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"},
             {"BUTTONS": "BTN_LEFT"}, {"BUTTONS": "BTN_SIDE,"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"},
@@ -256,13 +280,13 @@ with tempfile.TemporaryDirectory() as tmp:
     with open("sidevol") as f, open("sidevol.conf") as c, open(conf, "w") as out:
         script = f.read().replace("/etc/sidevol.conf", conf).replace("/usr/local/bin/sidevold", f"{tmp}/sidevold")
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
-    for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log'),
+    for name, body in (("id", "echo 0"), ("wpctl", ""), ("systemctl", f'echo "$@" >> {tmp}/log'),
                        ("sidevold", f'echo "$1" >> {tmp}/log; cat {tmp}/learned')):
         with open(f"{tmp}/{name}", "w") as f:
             f.write(f"#!/bin/sh\n{body}\n")
         os.chmod(f"{tmp}/{name}", 0o755)
 
-    def cli(*args):
+    def cli(*args, script=script):
         return subprocess.run(["sh", "-c", script, "sidevol", *args], capture_output=True, text=True,
                               env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"})
 
@@ -277,6 +301,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cli().stdout.startswith(shown), "wrong input changes nothing"
     with open(f"{tmp}/log") as f:
         assert f.read() == "restart sidevol\n" * 3, "applied right away"
+    without = script.replace("command -v wpctl", "command -v no-such-program")
+    assert cli("step", "5", script=without).returncode == 1 and cli().stdout.startswith(shown), "says so when wpctl is missing"
+    assert cli("step", "3", script=without).returncode == 1 and cli("step", "0", script=without).returncode == 0
     for args in (["ve"], ["se", "7"], ["st", "0"]):
         assert cli(*args).returncode == 0, args
     assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=0\n"), "short forms"
