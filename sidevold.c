@@ -25,6 +25,7 @@
 #define RETRY_MS 50
 #define LEARN_MS 15000
 #define MAX 32
+#define COMBO 6 // keys that one button may send together, like Ctrl+C
 
 typedef struct {
     int fd; // -1: free
@@ -37,13 +38,19 @@ typedef struct {
 typedef struct {
     int code;
     unsigned vendor, product; // 0: on any mouse
-    int held, sent;
+    int down, sent;
     Device *from;
-} Button;
+} Key;
+
+typedef struct { // what one button sends
+    int codes[COMBO], count;
+    unsigned vendor, product;
+} Combo;
 
 static Device devices[MAX];
-static Button buttons[2] = {{.code = BTN_SIDE}, {.code = BTN_EXTRA}};
-static int watching, gesture, pending = -1, moved, steps;
+static Key keys[2 * COMBO]; // everything the two buttons send; the gesture is on while all of it is down
+static int key_count, queue[2 * COMBO], queued; // the queue holds keys back
+static int watching, gesture, moved, steps;
 static int horizontal, distance, percent;
 static Device *mover;
 static long deadline;
@@ -95,34 +102,43 @@ static void apply_steps(void) {
     }
 }
 
-// The other button did not come: let the desktop have this one.
-static void send_pending(void) {
-    if (pending < 0) return;
-    key(buttons[pending].from, buttons[pending].code, 1);
-    buttons[pending].sent = 1;
-    pending = -1;
+static int keys_down(void) {
+    int n = 0;
+    for (int i = 0; i < key_count; i++) n += keys[i].down;
+    return n;
 }
 
-static void press(int i, Device *d, int down) {
-    Button *b = &buttons[i], *other = &buttons[!i];
-    if (down == b->held || (!down && b->from != d)) return; // the same button on a second device
-    b->held = down;
-    b->from = d;
-    if (down && other->held) {
+// The other button did not come: let the desktop have this one.
+static void send_queue(void) {
+    for (int i = 0; i < queued; i++) {
+        Key *k = &keys[queue[i]];
+        key(k->from, k->code, 1);
+        k->sent = 1;
+    }
+    queued = 0;
+}
+
+static void press(Key *k, Device *d, int down) {
+    if (down == k->down || (!down && k->from != d)) return; // the same key on a second device
+    k->down = down;
+    k->from = d;
+    if (down && keys_down() == key_count) {
         gesture = 1;
         moved = 0;
-        pending = -1;
-        if (other->sent) key(other->from, other->code, 0);
-        other->sent = 0;
-    } else if (down) {
-        pending = i;
-        deadline = now_ms() + HOLD_MS;
+        queued = 0;
+        for (int i = key_count; i--;) {
+            if (keys[i].sent) key(keys[i].from, keys[i].code, 0);
+            keys[i].sent = 0;
+        }
     } else if (gesture) {
-        gesture = other->held;
+        gesture = keys_down() > 0;
+    } else if (down) {
+        if (!queued) deadline = now_ms() + HOLD_MS;
+        queue[queued++] = k - keys;
     } else {
-        send_pending();
-        key(d, b->code, 0);
-        b->sent = 0;
+        send_queue();
+        key(d, k->code, 0);
+        k->sent = 0;
     }
 }
 
@@ -133,22 +149,22 @@ static int is_mouse(struct libevdev *dev) {
            libevdev_has_event_code(dev, EV_KEY, BTN_LEFT);
 }
 
-static int has_id(struct libevdev *dev, const Button *b) {
-    return (unsigned)libevdev_get_id_vendor(dev) == b->vendor && (unsigned)libevdev_get_id_product(dev) == b->product;
+static int has_id(struct libevdev *dev, const Key *k) {
+    return (unsigned)libevdev_get_id_vendor(dev) == k->vendor && (unsigned)libevdev_get_id_product(dev) == k->product;
 }
 
 static void handle(Device *d, const struct input_event *e) {
     if (e->type == EV_SYN && e->code == SYN_DROPPED) return;
     if (e->type == EV_KEY) {
         if (e->value == 2) return; // the copy repeats keys by itself
-        for (int i = 0; i < 2; i++)
-            if (e->code == buttons[i].code && (!(buttons[i].vendor || buttons[i].product) || has_id(d->dev, &buttons[i]))) {
-                press(i, d, e->value);
+        for (int i = 0; i < key_count; i++)
+            if (e->code == keys[i].code && (!(keys[i].vendor || keys[i].product) || has_id(d->dev, &keys[i]))) {
+                press(&keys[i], d, e->value);
                 return;
             }
-        if (e->value) send_pending(); // keeps fast typing in order
+        if (e->value) send_queue(); // keeps fast typing in order
     }
-    if (buttons[0].held && buttons[1].held && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
+    if (keys_down() == key_count && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
         if (horizontal && e->code == REL_X) moved += e->value;
         if (!horizontal && e->code == REL_Y) moved -= e->value; // negative when moving forward
         steps += moved / distance;
@@ -168,11 +184,11 @@ static int is_virtual(const char *path) {
 // Programs like keyd make their own virtual devices. Those are only used when a button was chosen on them.
 static int is_needed(struct libevdev *dev, const char *path) {
     int usual = !watching || !is_virtual(path);
-    for (int i = 0; i < 2; i++) {
-        int any = !(buttons[i].vendor || buttons[i].product);
-        if (libevdev_has_event_code(dev, EV_KEY, buttons[i].code) && (any ? usual && is_mouse(dev) : has_id(dev, &buttons[i])))
+    for (int i = 0; i < key_count; i++) {
+        int any = !(keys[i].vendor || keys[i].product);
+        if (libevdev_has_event_code(dev, EV_KEY, keys[i].code) && (any ? usual && is_mouse(dev) : has_id(dev, &keys[i])))
             return 1;
-        if (usual && is_mouse(dev) && !is_mouse_button(buttons[i].code)) return 1; // any mouse may do the moving
+        if (usual && is_mouse(dev) && !is_mouse_button(keys[i].code)) return 1; // any mouse may do the moving
     }
     return 0;
 }
@@ -226,12 +242,13 @@ no:
 }
 
 static void drop(Device *d) {
-    for (int i = 0; i < 2; i++)
-        if (buttons[i].held && buttons[i].from == d) {
-            buttons[i].held = buttons[i].sent = 0;
-            if (pending == i) pending = -1;
-        }
-    gesture = gesture && (buttons[0].held || buttons[1].held);
+    int kept = 0;
+    for (int i = 0; i < queued; i++)
+        if (keys[queue[i]].from != d) queue[kept++] = queue[i];
+    queued = kept;
+    for (int i = 0; i < key_count; i++)
+        if (keys[i].from == d) keys[i].down = keys[i].sent = 0;
+    gesture = gesture && keys_down();
     if (mover == d) steps = 0;
     libevdev_uinput_destroy(d->out);
     libevdev_free(d->dev);
@@ -274,9 +291,9 @@ static int run(int count, char **paths) {
         }
         if (steps) apply_steps();
         long wait = scan ? RETRY_MS : -1;
-        if (pending >= 0) {
+        if (queued) {
             long left = deadline - now_ms();
-            if (left <= 0) send_pending();
+            if (left <= 0) send_queue();
             else if (wait < 0 || left < wait) wait = left;
         }
         struct pollfd p[2 * MAX + 1];
@@ -319,43 +336,84 @@ static int is_usable(int code) {
             (code >= KEY_OK && code < BTN_TRIGGER_HAPPY)) && libevdev_event_code_get_name(EV_KEY, code);
 }
 
-static void read_buttons(void) {
-    const char *text = getenv("BUTTONS");
-    char name[2][40], rest;
-    if (!text || !*text) return;
-    if (sscanf(text, "%39[^,],%39[^,]%c", name[0], name[1], &rest) == 2) {
-        int good = 1;
-        for (int i = 0; i < 2; i++) {
-            char *id = strchr(name[i], '@');
-            buttons[i] = (Button){0};
-            if (id) {
-                *id = 0;
-                good = good && sscanf(id + 1, "%4x:%4x%c", &buttons[i].vendor, &buttons[i].product, &rest) == 2;
-            }
-            buttons[i].code = libevdev_event_code_from_name(EV_KEY, name[i]);
-            good = good && is_usable(buttons[i].code) && (id || is_mouse_button(buttons[i].code));
-        }
-        if (good && buttons[0].code != buttons[1].code) return;
+// Pressing b would press all of a too, so the two could not be told apart.
+static int is_part_of(const Combo *a, const Combo *b) {
+    int any = !(a->vendor || a->product) || !(b->vendor || b->product);
+    if (!any && (a->vendor != b->vendor || a->product != b->product)) return 0;
+    for (int i = 0, k; i < a->count; i++) {
+        for (k = 0; k < b->count && b->codes[k] != a->codes[i]; k++);
+        if (k == b->count) return 0;
     }
-    fprintf(stderr, "BUTTONS is not right, run: sidevol keybinds\n");
-    exit(2);
+    return 1;
 }
 
-static void print_name(int number, int code) {
-    char name[40];
-    snprintf(name, sizeof name, "%s", code == BTN_SIDE ? "....back" : code == BTN_EXTRA ? "....forward" : libevdev_event_code_get_name(EV_KEY, code));
-    for (char *c = name; *c; c++)
-        if (*c >= 'A' && *c <= 'Z') *c += 'a' - 'A';
-    fprintf(stderr, "  %d: %s\n", number, name + 4); // without KEY_ or BTN_
+// KEY_LEFTCTRL+KEY_C@372e:1019, or just BTN_SIDE
+static int read_combo(char *text, Combo *c) {
+    char *id = strchr(text, '@'), rest;
+    *c = (Combo){0};
+    if (id) {
+        *id = 0;
+        if (sscanf(id + 1, "%4x:%4x%c", &c->vendor, &c->product, &rest) != 2) return 0;
+    }
+    for (char *name = strtok(text, "+"); name; name = strtok(NULL, "+")) {
+        int code = libevdev_event_code_from_name(EV_KEY, name);
+        if (c->count == COMBO || !is_usable(code) || (!id && !is_mouse_button(code))) return 0;
+        c->codes[c->count++] = code;
+    }
+    return c->count > 0;
 }
 
-// Waits until two buttons or keys are pressed and let go. The devices are grabbed, so nothing else reacts.
+static void read_buttons(void) {
+    const char *setting = getenv("BUTTONS");
+    char text[512];
+    Combo c[2];
+    int length = snprintf(text, sizeof text, "%s", setting && *setting ? setting : "BTN_SIDE,BTN_EXTRA");
+    char *second = strchr(text, ',');
+    if (second) *second++ = 0;
+    if (length >= (int)sizeof text || !second || !read_combo(text, &c[0]) || !read_combo(second, &c[1]) ||
+        is_part_of(&c[0], &c[1]) || is_part_of(&c[1], &c[0])) {
+        fprintf(stderr, "BUTTONS is not right, run: sidevol keybinds\n");
+        exit(2);
+    }
+    for (int b = 0; b < 2; b++)
+        for (int i = 0, k; i < c[b].count; i++) {
+            Key new = {.code = c[b].codes[i], .vendor = c[b].vendor, .product = c[b].product};
+            // Ctrl+C and Ctrl+V on one mouse share their Ctrl
+            for (k = 0; k < key_count && (keys[k].code != new.code || keys[k].vendor != new.vendor || keys[k].product != new.product); k++);
+            if (k == key_count) keys[key_count++] = new;
+        }
+}
+
+static void print_combo(const Combo *c) {
+    for (int i = 0; i < c->count; i++) {
+        int code = c->codes[i];
+        const char *name = code == BTN_SIDE ? "back" : code == BTN_EXTRA ? "forward" : libevdev_event_code_get_name(EV_KEY, code) + 4;
+        if (i) fprintf(stderr, " + ");
+        for (; *name; name++) fputc(*name >= 'A' && *name <= 'Z' ? *name + 'a' - 'A' : *name, stderr); // not tolower: Turkish i
+    }
+    fprintf(stderr, "\n");
+}
+
+// Waits for a key to go down or up. Returns the device's place in the list, or -1 when time is up.
+static int next_key(struct pollfd *p, int n, long end, struct input_event *e) {
+    for (;;) {
+        for (int i = 0; i < n; i++)
+            while (p[i].fd >= 0 && read(p[i].fd, e, sizeof *e) == sizeof *e)
+                if (e->type == EV_KEY && e->value != 2) return i;
+        long wait = end - now_ms();
+        if (wait <= 0 || poll(p, n, wait) <= 0) return -1;
+        for (int i = 0; i < n; i++)
+            if (p[i].revents & (POLLERR | POLLHUP)) p[i].fd = -1; // unplugged
+    }
+}
+
+// Asks for the two buttons, one after the other. The devices are grabbed, so nothing else reacts.
 static int learn(int count, char **paths) {
     struct pollfd p[64];
     struct libevdev *devs[64];
     const char *nodes[64];
-    int n = 0, found[2], held[2] = {0}, chosen = 0;
-    char result[2][64];
+    Combo chosen[2];
+    int n = 0;
     for (int i = 0; i < count && n < 64; i++) {
         int fd = open(paths[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC), keyboard = 0;
         if (fd < 0) continue;
@@ -376,35 +434,63 @@ static int learn(int count, char **paths) {
     }
     if (!n) return fprintf(stderr, "No mouse or keyboard found, or another program is holding them.\n"), 1;
 
-    long end = now_ms() + LEARN_MS;
-    while (chosen < 2 || held[0] || held[1]) {
-        long wait = end - now_ms();
-        if (wait <= 0 || poll(p, n, wait) <= 0) return fprintf(stderr, "Nothing pressed, the buttons stay as they were.\n"), 1;
-        for (int i = 0; i < n; i++) {
+    for (int k = 0; k < 2;) {
+        Combo *c = &chosen[k];
+        const char *problem = NULL;
+        int down = 0, mouse_buttons = 0, tied = 0;
+        long pressed = 0, released = 0, end = now_ms() + LEARN_MS;
+        *c = (Combo){0};
+        fprintf(stderr, k ? "Second button: " : "First button: ");
+        // A button may send several keys, so everything until all is let go again belongs to it.
+        while (down || !(c->count || problem)) {
             struct input_event e;
-            if (p[i].revents & (POLLERR | POLLHUP)) p[i].fd = -1; // unplugged
-            while (p[i].fd >= 0 && read(p[i].fd, &e, sizeof e) == sizeof e) {
-                if (e.type != EV_KEY || e.value == 2) continue;
-                if (e.value && e.code == KEY_ESC) return fprintf(stderr, "Cancelled, the buttons stay as they were.\n"), 1;
-                if (e.value && (e.code == BTN_LEFT || e.code == BTN_RIGHT)) fprintf(stderr, "Left and right click cannot be used.\n");
-                int k = 0;
-                while (k < chosen && found[k] != e.code) k++;
-                if (k < chosen) held[k] = e.value;
-                if (k < chosen || k == 2 || !e.value || !is_usable(e.code)) continue;
-                const char *name = libevdev_event_code_get_name(EV_KEY, e.code);
-                // A mouse button works on every mouse. A key is tied to its keyboard, so the others are left alone.
-                if (is_mouse_button(e.code) && !is_virtual(nodes[i]))
-                    snprintf(result[k], sizeof result[k], "%s", name);
-                else
-                    snprintf(result[k], sizeof result[k], "%s@%04x:%04x", name, libevdev_get_id_vendor(devs[i]), libevdev_get_id_product(devs[i]));
-                found[k] = e.code;
-                held[k] = 1;
-                print_name(++chosen, e.code);
-                end = now_ms() + LEARN_MS;
+            int i = next_key(p, n, end, &e);
+            if (i < 0) return fprintf(stderr, "\nNothing pressed, the buttons stay as they were.\n"), 1;
+            if (e.value && e.code == KEY_ESC) return fprintf(stderr, "\nCancelled, the buttons stay as they were.\n"), 1;
+            long time = e.input_event_sec * 1000L + e.input_event_usec / 1000;
+            down += e.value ? 1 : -1;
+            if (!e.value) {
+                if (!released) released = time;
+                continue;
+            }
+            pressed = time;
+            if (problem) continue;
+            unsigned vendor = libevdev_get_id_vendor(devs[i]), product = libevdev_get_id_product(devs[i]);
+            int mouse_button = is_mouse_button(e.code);
+            if (e.code == BTN_LEFT || e.code == BTN_RIGHT) {
+                problem = "Left and right click cannot be used.";
+            } else if (!is_usable(e.code) || !(vendor || product || mouse_button)) {
+                problem = "That one cannot be used.";
+            } else if (c->count == COMBO || (mouse_button && mouse_buttons) || (c->count && (c->vendor != vendor || c->product != product))) {
+                problem = "One button at a time, please.";
+            } else {
+                c->codes[c->count++] = e.code;
+                c->vendor = vendor;
+                c->product = product;
+                mouse_buttons += mouse_button;
+                tied |= !mouse_button || is_virtual(nodes[i]);
             }
         }
+        // A mouse button works on every mouse. A key is tied to its device, so the others are left alone.
+        if (!tied) c->vendor = c->product = 0;
+        if (!problem && released - pressed < HOLD_MS)
+            problem = "That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used.";
+        if (!problem && k && is_part_of(&chosen[0], c) && is_part_of(c, &chosen[0]))
+            problem = "That is the same button as the first one. Press a different one.";
+        if (!problem && k && (is_part_of(&chosen[0], c) || is_part_of(c, &chosen[0])))
+            problem = "One of the two contains the other, so they cannot be told apart. Press a different one.";
+        if (problem) {
+            fprintf(stderr, "\n  %s\n", problem);
+        } else {
+            print_combo(c);
+            k++;
+        }
     }
-    printf("%s,%s\n", result[0], result[1]);
+    for (int k = 0; k < 2; k++) {
+        for (int i = 0; i < chosen[k].count; i++) printf("%s%s", i ? "+" : k ? "," : "", libevdev_event_code_get_name(EV_KEY, chosen[k].codes[i]));
+        if (chosen[k].vendor || chosen[k].product) printf("@%04x:%04x", chosen[k].vendor, chosen[k].product);
+    }
+    printf("\n");
     return 0;
 }
 

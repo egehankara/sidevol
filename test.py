@@ -1,5 +1,6 @@
 """End-to-end check with a fake mouse. Needs python-evdev and access to /dev/uinput."""
 import os, subprocess, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
@@ -123,6 +124,26 @@ with daemon(mouse.device.path, keyboard.device.path, BUTTONS=KEYS):
     assert e.LED_CAPSL in keyboard.device.leds(), "the caps lock light reaches the keyboard"
 mouse.close(), keyboard.close()
 
+# One mouse whose buttons send Ctrl+C and Ctrl+V. It reports those as a keyboard with the same id.
+CTRL, C, V = e.KEY_LEFTCTRL, e.KEY_C, e.KEY_V
+mouse, extra = plug(), plug("sidevol test extra", caps=KEYBOARD)
+with daemon(mouse.device.path, extra.device.path, BUTTONS="KEY_LEFTCTRL+KEY_C@1209:7a5e,KEY_LEFTCTRL+KEY_V@1209:7a5e"):
+    mouse_copy, extra_copy = copy_of(mouse), copy_of(extra)
+    combo = lambda *events: on(extra, extra_copy, *events)
+    assert combo(press(CTRL), press(C)) == [], "a combo waits as a whole"
+    assert combo(release(C), release(CTRL)) == [press(CTRL), press(C), release(C), release(CTRL)], "and still copies"
+    assert combo(press(CTRL), press(V), release(V), release(CTRL)) == [press(CTRL), *tap(V), release(CTRL)], "the other one pastes"
+    assert combo(press(CTRL), press(C), press(V)) == [], "both, sharing one Ctrl"
+    assert on(mouse, mouse_copy, move(-100)) == tap(UP)
+    assert combo(release(V)) == [] and on(mouse, mouse_copy, move(-100)) == [move(-100)]
+    assert combo(release(C), release(CTRL)) == []
+    combo(press(CTRL), press(C))
+    time.sleep(0.25)
+    assert combo() == [press(CTRL), press(C)], "held alone, it arrives late"
+    assert combo(press(V)) == [release(C), release(CTRL)], "and is let go when the other one joins"
+    assert combo(release(V), release(C), release(CTRL)) == []
+mouse.close(), extra.close()
+
 # Watching /dev/input. The buttons are tied to the test mouse, so the real devices are left alone.
 with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e") as proc:
     time.sleep(0.3)
@@ -143,25 +164,44 @@ with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e") as proc:
     fake.close()
 
 def learn(*events):
-    mouse, keyboard = plug(), plug("sidevol test keyboard", 0x7A5F, KEYBOARD)
-    proc = subprocess.Popen(["./sidevold", "--learn", "/dev/null", mouse.device.path, keyboard.device.path],
+    mouse, extra, keyboard = plug(), plug("sidevol test extra", caps=KEYBOARD), plug("sidevol test keyboard", 0x7A5F, KEYBOARD)
+    proc = subprocess.Popen(["./sidevold", "--learn", "/dev/null", *(d.device.path for d in (mouse, extra, keyboard))],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    time.sleep(0.3)
+    time.sleep(0.4)
     for event in events:
+        if isinstance(event, float):
+            time.sleep(event)
+            continue
         assert proc.poll() is None, "waits until the buttons are let go"
-        device = keyboard if event[0] == e.EV_KEY and event[1] < e.BTN_MISC else mouse
-        device.write(*event)
+        source, (type_, code, value) = event if len(event) == 2 else (None, event)
+        device = {"mouse": extra, "laptop": keyboard}.get(source, mouse)
+        device.write(type_, code, value)
         device.syn()
-        time.sleep(0.03)
-    out = proc.communicate(timeout=2)
-    mouse.close(), keyboard.close()
-    return proc.returncode, *out
+        time.sleep(0.01)
+    out, err = proc.communicate(timeout=2)
+    for device in (mouse, extra, keyboard):
+        device.close()
+    return proc.returncode, out.strip(), err.replace("First button: ", "1:").replace("Second button: ", "2:").splitlines()
 
-assert learn(press(BACK), press(FWD), release(BACK), release(FWD)) == (
-    0, "BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e\n", "  1: back\n  2: forward\n"), "both at once"
-assert learn(*tap(CTRL), move(3), *tap(CTRL), *tap(e.BTN_LEFT), *tap(e.BTN_MIDDLE)) == (
-    0, "KEY_LEFTCTRL@1209:7a5f,BTN_MIDDLE@1209:7a5e\n", "  1: leftctrl\nLeft and right click cannot be used.\n  2: middle\n"), "key and button"
-assert learn(*tap(A), press(e.KEY_ESC)) == (1, "", "  1: a\nCancelled, the buttons stay as they were.\n"), "Esc cancels"
+def hold(*codes, on=None):
+    return [*((on, press(c)) for c in codes), 0.25, *((on, release(c)) for c in reversed(codes))]
+
+SAME, PART = "  That is the same button as the first one. Press a different one.", "  One of the two contains the other, so they cannot be told apart. Press a different one."
+SHORT = "  That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used."
+BACK_FWD = "BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e"
+cases = [
+    ([*hold(BACK), *hold(BACK), *hold(FWD)], (0, BACK_FWD, ["1:back", "2:", SAME, "2:forward"])),
+    ([*hold(CTRL, C, on="mouse"), *hold(CTRL, C, on="mouse"), *hold(CTRL, on="mouse"), *hold(CTRL, V, on="mouse")],
+     (0, "KEY_LEFTCTRL+KEY_C@1209:7a5e,KEY_LEFTCTRL+KEY_V@1209:7a5e", ["1:leftctrl + c", "2:", SAME, "2:", PART, "2:leftctrl + v"])),
+    ([*hold(CTRL, on="mouse"), move(3), *hold(CTRL, on="laptop")],
+     (0, "KEY_LEFTCTRL@1209:7a5e,KEY_LEFTCTRL@1209:7a5f", ["1:leftctrl", "2:leftctrl"])),
+    ([*tap(BACK), *hold(BACK, FWD), *hold(BACK), *hold(e.BTN_LEFT), *hold(FWD)],
+     (0, BACK_FWD, ["1:", SHORT, "1:", "  One button at a time, please.", "1:back", "2:", "  Left and right click cannot be used.", "2:forward"])),
+    ([*hold(BACK), ("laptop", press(e.KEY_ESC))], (1, "", ["1:back", "2:", "Cancelled, the buttons stay as they were."])),
+]
+with ThreadPoolExecutor() as pool:
+    for (_, wanted), result in zip(cases, pool.map(lambda case: learn(*case[0]), cases)):
+        assert result == wanted, result
 
 with tempfile.TemporaryDirectory() as tmp:
     with open(f"{tmp}/wpctl", "w") as f:
@@ -177,7 +217,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"},
             {"BUTTONS": "BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"},
-            {"BUTTONS": "KEY_A,BTN_SIDE"}, {"BUTTONS": "KEY_A@1209,BTN_SIDE"}, {"BUTTONS": "KEY_ESC@1:1,BTN_SIDE"}):
+            {"BUTTONS": "KEY_A,BTN_SIDE"}, {"BUTTONS": "KEY_A@1209,BTN_SIDE"}, {"BUTTONS": "KEY_ESC@1:1,BTN_SIDE"},
+            {"BUTTONS": "KEY_A+KEY_B@1:1,KEY_B@1:1"}, {"BUTTONS": "@1:1,BTN_SIDE"}):
     assert subprocess.run(["./sidevold", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
 
 # The sidevol command, on a copy that writes to a temporary file, with sudo and systemd kept out.
