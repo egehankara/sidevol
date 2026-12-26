@@ -1,12 +1,13 @@
 CFLAGS ?= -O2 -Wall -Wextra
 
-yanses: yanses.c
+yansesd: yansesd.c
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags libevdev libsystemd) $< -o $@ $(LDFLAGS) $(shell pkg-config --libs libevdev libsystemd)
 
-test: yanses
+test: yansesd
 	python3 test.py
 
-install: yanses
+install: yansesd
+	install -Dm755 yansesd /usr/local/bin/yansesd
 	install -Dm755 yanses /usr/local/bin/yanses
 	install -Dm644 yanses@.service /etc/systemd/system/yanses@.service
 	install -Dm644 90-yanses.rules /etc/udev/rules.d/90-yanses.rules
@@ -17,13 +18,13 @@ install: yanses
 	udevadm trigger --subsystem-match=input --sysname-match='event*'
 
 uninstall:
-	rm -f /etc/udev/rules.d/90-yanses.rules /etc/systemd/system/yanses@.service /usr/local/bin/yanses
+	rm -f /etc/udev/rules.d/90-yanses.rules /etc/systemd/system/yanses@.service /usr/local/bin/yanses /usr/local/bin/yansesd
 	udevadm control --reload
 	systemctl stop 'yanses@*'
 	systemctl daemon-reload
 	@echo "Your settings are kept in /etc/yanses.conf, delete it if you do not need them."
 
 clean:
-	rm -f yanses
+	rm -f yansesd
 
 .PHONY: test install uninstall clean

@@ -1,5 +1,5 @@
-// yanses: hold both mouse side buttons and move the mouse to change the volume.
-// Usage: yanses /dev/input/eventN   (settings come from the environment, see yanses.conf)
+// yansesd: hold both mouse side buttons and move the mouse to change the volume.
+// Usage: yansesd /dev/input/eventN   (settings come from the environment, see yanses.conf)
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>

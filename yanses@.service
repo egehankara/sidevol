@@ -2,7 +2,7 @@
 Description=Side button volume control for %I
 
 [Service]
-ExecStart=/usr/local/bin/yanses /dev/input/%i
+ExecStart=/usr/local/bin/yansesd /dev/input/%i
 EnvironmentFile=-/etc/yanses.conf
 Restart=on-failure
 RestartSec=3

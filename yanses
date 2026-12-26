@@ -1,0 +1,42 @@
+#!/bin/sh
+# Shows and changes the yanses settings. The daemon itself is yansesd.
+conf=/etc/yanses.conf
+
+usage() {
+    cat <<'END'
+Usage:
+  yanses                       show the current settings
+  yanses vertical              forward = louder, backward = quieter
+  yanses horizontal            right = louder, left = quieter
+  yanses sensitivity <1-100>   higher = less mouse movement needed
+  yanses step <0-100>          percent per volume step, 0 = the desktop's own step
+  yanses help                  show this help
+END
+}
+
+# number <text> <min>
+number() {
+    case $1 in '' | *[!0-9]* | ????*) return 1 ;; esac
+    [ "$1" -ge "$2" ] && [ "$1" -le 100 ]
+}
+
+case $#:$1 in
+    0:)
+        grep '^[^#]' "$conf" # not [A-Z]: in a Turkish locale that range has no I
+        echo
+        usage
+        exit ;;
+    1:vertical | 1:horizontal) name=DIRECTION value=$1 ;;
+    2:sensitivity) number "$2" 1 && name=SENSITIVITY value=$2 ;;
+    2:step) number "$2" 0 && name=VOLUME_STEP value=$2 ;;
+    1:-h | 1:--help | 1:help) usage; exit ;;
+    *) false ;;
+esac || { usage >&2; exit 2; }
+
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+if grep -q "^$name=" "$conf" 2>/dev/null; then
+    sed -i "s/^$name=.*/$name=$value/" "$conf"
+else
+    echo "$name=$value" >> "$conf"
+fi && systemctl restart 'yanses@*' && echo "$name=$value"

@@ -22,15 +22,18 @@ It starts right away and whenever a mouse is plugged in. Remove it with `sudo ma
 
 ## Settings
 
-Edit `/etc/yanses.conf`, then run `sudo systemctl restart 'yanses@*'`.
+Changes apply right away and are kept in `/etc/yanses.conf`. It asks for your password.
 
-| Setting | Values | Default |
+| Command | What it does | Default |
 |---|---|---|
-| `DIRECTION` | `vertical` (forward = louder) or `horizontal` (right = louder) | `vertical` |
-| `SENSITIVITY` | 1 to 100, higher = less movement needed | `10` |
-| `VOLUME_STEP` | percent per step, 1 to 100; `0` = the desktop's own step | `0` |
+| `yanses` | shows the current settings | |
+| `yanses help` | lists the commands | |
+| `yanses vertical` | forward = louder, backward = quieter | yes |
+| `yanses horizontal` | right = louder, left = quieter | |
+| `yanses sensitivity 20` | 1 to 100, higher = less movement needed | `10` |
+| `yanses step 2` | percent per step, 1 to 100; `0` = the desktop's own step | `0` |
 
-With `VOLUME_STEP` above 0 the volume is set through `wpctl` (PipeWire/WirePlumber), stops at
+With a step above 0 the volume is set through `wpctl` (PipeWire/WirePlumber), stops at
 100% and shows no popup. On GNOME you can keep the popup: leave it at `0` and change GNOME's own
 step, which also applies to the keyboard keys (1 to 20):
 
@@ -59,15 +62,18 @@ Kaldırmak için `sudo make uninstall`.
 
 ## Ayarlar
 
-`/etc/yanses.conf` dosyasını düzenle, sonra `sudo systemctl restart 'yanses@*'` çalıştır.
+Hemen uygulanır ve `/etc/yanses.conf` dosyasında saklanır. Şifreni sorar.
 
-| Ayar | Değerler | Varsayılan |
+| Komut | Ne yapar | Varsayılan |
 |---|---|---|
-| `DIRECTION` | `vertical` (dikey, ileri = aç) veya `horizontal` (yatay, sağ = aç) | `vertical` |
-| `SENSITIVITY` | 1-100, büyük sayı = daha az hareket yeter | `10` |
-| `VOLUME_STEP` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
+| `yanses` | şu anki ayarları gösterir | |
+| `yanses help` | komutları listeler | |
+| `yanses vertical` | dikey: ileri = aç, geri = kıs | evet |
+| `yanses horizontal` | yatay: sağ = aç, sol = kıs | |
+| `yanses sensitivity 20` | 1-100, büyük sayı = daha az hareket yeter | `10` |
+| `yanses step 2` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
 
-`VOLUME_STEP` 0'dan büyükse ses `wpctl` ile (PipeWire/WirePlumber) ayarlanır, %100'de durur ve
+Adım 0'dan büyükse ses `wpctl` ile (PipeWire/WirePlumber) ayarlanır, %100'de durur ve
 ses göstergesi çıkmaz. GNOME'da gösterge kalsın istersen `0` bırakıp GNOME'un kendi adımını
 değiştir (1-20, klavyedeki ses tuşlarını da etkiler):
 

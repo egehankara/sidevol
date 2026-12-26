@@ -11,7 +11,7 @@ def yanses(**settings):
     fake = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE, e.BTN_SIDE, e.BTN_EXTRA],
                    e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}, name=NAME, vendor=0x1209, product=0x7A5E)
     time.sleep(0.5)
-    proc = subprocess.Popen(["./yanses", fake.device.path], env=os.environ | settings)
+    proc = subprocess.Popen(["./yansesd", fake.device.path], env=os.environ | settings)
     try:
         time.sleep(0.5)
         clone = next(d for d in map(InputDevice, list_devices()) if d.name == NAME and d.path != fake.device.path)
@@ -83,6 +83,33 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"}):
-    assert subprocess.run(["./yanses", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
+    assert subprocess.run(["./yansesd", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
+
+# The yanses command, on a copy that writes to a temporary file, with sudo and systemd kept out.
+with tempfile.TemporaryDirectory() as tmp:
+    conf = f"{tmp}/yanses.conf"
+    with open("yanses") as f, open("yanses.conf") as c, open(conf, "w") as out:
+        script = f.read().replace("/etc/yanses.conf", conf)
+        out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
+    for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log')):
+        with open(f"{tmp}/{name}", "w") as f:
+            f.write(f"#!/bin/sh\n{body}\n")
+        os.chmod(f"{tmp}/{name}", 0o755)
+
+    def cli(*args):
+        return subprocess.run(["sh", "-c", script, "yanses", *args], capture_output=True, text=True,
+                              env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"})
+
+    for args in (["horizontal"], ["sensitivity", "25"], ["step", "3"]):
+        assert cli(*args).returncode == 0, args
+    shown = "DIRECTION=horizontal\nSENSITIVITY=25\nVOLUME_STEP=3\n"
+    assert cli().stdout.startswith(shown)
+    for args in (["help"], ["-h"], ["--help"]):
+        assert cli(*args).returncode == 0 and "yanses sensitivity <1-100>" in cli(*args).stdout
+    for args in (["up"], ["sensitivity"], ["sensitivity", "0"], ["step", "101"], ["step", "2/x"], ["step", ""], ["vertical", "1"]):
+        assert cli(*args).returncode == 2, args
+    assert cli().stdout.startswith(shown), "wrong input changes nothing"
+    with open(f"{tmp}/log") as f:
+        assert f.read() == "restart yanses@*\n" * 3, "applied right away"
 
 print("ok")
