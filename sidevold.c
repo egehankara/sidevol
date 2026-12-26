@@ -1,7 +1,8 @@
-// sidevold: hold two mouse buttons or keys and move the mouse to change the volume.
+// sidevold: hold two mouse buttons or keys (or just one) and move the mouse to change the volume.
 // Usage: sidevold                   watches every mouse and keyboard that is needed
 //        sidevold <device>...       only these, ends when they are gone
-//        sidevold --learn <device>...   prints the two buttons or keys that get pressed
+//        sidevold --learn <device>...      prints the two buttons or keys that get pressed
+//        sidevold --learn-one <device>...  the same for a single one
 // Settings come from the environment, see sidevol.conf.
 #include <errno.h>
 #include <fcntl.h>
@@ -22,6 +23,7 @@
 #include <unistd.h>
 
 #define HOLD_MS 200 // one button alone is held back this long, waiting for the other one
+#define START 50 // with a single button, smaller movements still count as a normal press
 #define RETRY_MS 50
 #define LEARN_MS 30000
 #define MAX 32
@@ -48,9 +50,9 @@ typedef struct { // what one button sends
 } Combo;
 
 static Device devices[MAX];
-static Key keys[2 * COMBO]; // everything the two buttons send; the gesture is on while all of it is down
+static Key keys[2 * COMBO]; // everything the chosen buttons send; the gesture needs all of it down
 static int key_count, queue[2 * COMBO], queued; // the queue holds keys back
-static int watching, gesture, moved, steps;
+static int watching, single, gesture, moved, steps;
 static int horizontal, distance, percent;
 static Device *mover;
 static long deadline;
@@ -122,7 +124,7 @@ static void press(Key *k, Device *d, int down) {
     if (down == k->down || (!down && k->from != d)) return; // the same key on a second device
     k->down = down;
     k->from = d;
-    if (down && keys_down() == key_count) {
+    if (down && !single && keys_down() == key_count) {
         gesture = 1;
         moved = 0;
         queued = 0;
@@ -133,7 +135,10 @@ static void press(Key *k, Device *d, int down) {
     } else if (gesture) {
         gesture = keys_down() > 0;
     } else if (down) {
-        if (!queued) deadline = now_ms() + HOLD_MS;
+        if (!queued) {
+            deadline = now_ms() + HOLD_MS;
+            moved = 0;
+        }
         queue[queued++] = k - keys;
     } else {
         send_queue();
@@ -164,9 +169,20 @@ static void handle(Device *d, const struct input_event *e) {
             }
         if (e->value) send_queue(); // keeps fast typing in order
     }
-    if (keys_down() == key_count && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
+    // A single button waits, however long it is held, until it moves the volume, is let go or gets combined with something.
+    int waiting = single && queued == key_count;
+    if (waiting && e->type == EV_REL && e->code != REL_X && e->code != REL_Y) send_queue(); // like Ctrl + wheel
+    if ((waiting || (gesture && keys_down() == key_count)) && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
         if (horizontal && e->code == REL_X) moved += e->value;
         if (!horizontal && e->code == REL_Y) moved -= e->value; // negative when moving forward
+        if (waiting) {
+            if (abs(moved) >= START) {
+                gesture = 1;
+                moved = queued = 0;
+            }
+            libevdev_uinput_write_event(d->out, e->type, e->code, e->value);
+            return;
+        }
         steps += moved / distance;
         moved %= distance;
         mover = d;
@@ -291,7 +307,7 @@ static int run(int count, char **paths) {
         }
         if (steps) apply_steps();
         long wait = scan ? RETRY_MS : -1;
-        if (queued) {
+        if (queued && !(single && queued == key_count)) {
             long left = deadline - now_ms();
             if (left <= 0) send_queue();
             else if (wait < 0 || left < wait) wait = left;
@@ -370,12 +386,13 @@ static void read_buttons(void) {
     int length = snprintf(text, sizeof text, "%s", setting && *setting ? setting : "BTN_SIDE,BTN_EXTRA");
     char *second = strchr(text, ',');
     if (second) *second++ = 0;
-    if (length >= (int)sizeof text || !second || !read_combo(text, &c[0]) || !read_combo(second, &c[1]) ||
-        is_part_of(&c[0], &c[1]) || is_part_of(&c[1], &c[0])) {
+    single = !second;
+    if (length >= (int)sizeof text || !read_combo(text, &c[0]) ||
+        (second && (!read_combo(second, &c[1]) || is_part_of(&c[0], &c[1]) || is_part_of(&c[1], &c[0])))) {
         fprintf(stderr, "BUTTONS is not right, run: sidevol keybinds\n");
         exit(2);
     }
-    for (int b = 0; b < 2; b++)
+    for (int b = 0; b < (single ? 1 : 2); b++)
         for (int i = 0, k; i < c[b].count; i++) {
             Key new = {.code = c[b].codes[i], .vendor = c[b].vendor, .product = c[b].product};
             // Ctrl+C and Ctrl+V on one mouse share their Ctrl
@@ -407,8 +424,8 @@ static int next_key(struct pollfd *p, int n, long end, struct input_event *e) {
     }
 }
 
-// Asks for the two buttons, one after the other. The devices are grabbed, so nothing else reacts.
-static int learn(int count, char **paths) {
+// Asks for one or two buttons, one after the other. The devices are grabbed, so nothing else reacts.
+static int learn(int wanted, int count, char **paths) {
     struct pollfd p[64];
     struct libevdev *devs[64];
     const char *nodes[64];
@@ -436,14 +453,14 @@ static int learn(int count, char **paths) {
     }
     if (!n) return fprintf(stderr, "No mouse or keyboard found, or another program is holding them.\n"), 1;
 
-    for (int k = 0; k < 2;) {
+    for (int k = 0; k < wanted;) {
         Combo *c = &chosen[k];
         const char *problem = NULL;
         int mine = 0, mouse_buttons = 0, tied = 0;
         long end = now_ms() + LEARN_MS, settled = 0;
         *c = (Combo){0};
         attempt++; // keys still down from an earlier attempt do not count in this one
-        fprintf(stderr, k ? "Second button: " : "First button: ");
+        fprintf(stderr, k ? "Second button: " : wanted == 2 ? "First button: " : "Button: ");
         // A button may send several keys. They count as one once nothing changes for a moment.
         for (;;) {
             int waiting = c->count && !problem;
@@ -465,7 +482,7 @@ static int learn(int count, char **paths) {
                 continue;
             }
             int mouse_button = is_mouse_button(e.code), left_or_right = e.code == BTN_LEFT || e.code == BTN_RIGHT;
-            if (k == 0 && waiting && mouse_button && mouse_buttons && !left_or_right) { // both pressed at once
+            if (k + 1 < wanted && waiting && mouse_button && mouse_buttons && !left_or_right) { // both pressed at once
                 again = 1;
                 break;
             }
@@ -494,7 +511,7 @@ static int learn(int count, char **paths) {
         // A mouse button works on every mouse. A key is tied to its device, so the others are left alone.
         if (!tied) c->vendor = c->product = 0;
         if (!problem && k && is_part_of(&chosen[0], c) && is_part_of(c, &chosen[0]))
-            problem = "That is the same button as the first one. Press a different one.";
+            problem = "That is the same button as the first one. Press a different one, or press Esc and run: sidevol single";
         if (!problem && k && (is_part_of(&chosen[0], c) || is_part_of(c, &chosen[0])))
             problem = "One of the two contains the other, so they cannot be told apart. Press a different one.";
         if (problem) {
@@ -508,7 +525,7 @@ static int learn(int count, char **paths) {
     for (long end = now_ms() + LEARN_MS; downs && (i = next_key(p, n, end, &e)) >= 0;)
         for (int d = 0; !e.value && d < downs; d++)
             if (down[d].device == i && down[d].code == e.code) down[d--] = down[--downs];
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < wanted; k++) {
         for (int i = 0; i < chosen[k].count; i++) printf("%s%s", i ? "+" : k ? "," : "", libevdev_event_code_get_name(EV_KEY, chosen[k].codes[i]));
         if (chosen[k].vendor || chosen[k].product) printf("@%04x:%04x", chosen[k].vendor, chosen[k].product);
     }
@@ -517,7 +534,8 @@ static int learn(int count, char **paths) {
 }
 
 int main(int argc, char **argv) {
-    if (argc > 2 && !strcmp(argv[1], "--learn")) return learn(argc - 2, argv + 2);
+    if (argc > 2 && !strcmp(argv[1], "--learn")) return learn(2, argc - 2, argv + 2);
+    if (argc > 2 && !strcmp(argv[1], "--learn-one")) return learn(1, argc - 2, argv + 2);
     const char *direction = getenv("DIRECTION");
     horizontal = direction && !strcmp(direction, "horizontal");
     if (direction && *direction && !horizontal && strcmp(direction, "vertical"))

@@ -12,6 +12,7 @@ Usage: sidevol <command>      (without a command: show the current settings)
   sensitivity <1-100>   se      higher = less mouse movement needed (default 10)
   step <0-100>          st      percent per volume step, 0 = the desktop's own step (default 0)
   keybinds              ke      choose two buttons or keys by pressing them (default back + forward)
+  single                si      use only one button or key, chosen by pressing it
   help                  he      show this help
 END
 }
@@ -32,7 +33,8 @@ case $#:$1 in
     1:horizontal | 1:ho) name=DIRECTION value=horizontal ;;
     2:sensitivity | 2:se) number "$2" 1 && name=SENSITIVITY value=$2 ;;
     2:step | 2:st) number "$2" 0 && name=VOLUME_STEP value=$2 ;;
-    1:keybinds | 1:ke) name=BUTTONS ;;
+    1:keybinds | 1:ke) name=BUTTONS learn=--learn which='two mouse buttons or keys to hold, for example back and forward' ;;
+    1:single | 1:si) name=BUTTONS learn=--learn-one which='mouse button or key to hold' ;;
     1:-h | 1:--help | 1:help | 1:he) usage; exit ;;
     *) false ;;
 esac || { usage >&2; exit 2; }
@@ -44,9 +46,9 @@ if [ "$name" = BUTTONS ]; then
     trap 'exit 1' INT TERM HUP
     trap 'systemctl start sidevol' EXIT
     systemctl stop sidevol
-    echo "Choose the two mouse buttons or keys to hold, for example back and forward."
-    echo "Hold each one until its name appears. Esc cancels."
-    value=$(/usr/local/bin/sidevold --learn /dev/input/event*) || exit 1
+    echo "Choose the $which."
+    echo "Hold it until its name appears. Esc cancels."
+    value=$(/usr/local/bin/sidevold $learn /dev/input/event*) || exit 1
 fi
 
 if grep -q "^$name=" "$conf" 2>/dev/null; then

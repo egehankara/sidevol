@@ -124,6 +124,21 @@ with daemon(mouse.device.path, keyboard.device.path, BUTTONS=KEYS):
     assert e.LED_CAPSL in keyboard.device.leds(), "the caps lock light reaches the keyboard"
 mouse.close(), keyboard.close()
 
+with sidevol(BUTTONS="BTN_SIDE"):
+    send(press(BACK), move(-20))
+    time.sleep(0.25)
+    assert got() == [move(-20)], "a single button waits for as long as it is held"
+    send(move(-20), release(BACK)); assert got() == [move(-20), *tap(BACK)], "small movements do not count"
+    send(press(BACK), move(-60), move(-200)); assert got() == [move(-60), *tap(UP) * 2], "louder"
+    send(move(100)); assert got() == tap(DOWN), "quieter"
+    send(release(BACK), move(-200)); assert got() == [move(-200)], "no click afterwards"
+    send(press(BACK), slide(300), release(BACK)); assert got() == [slide(300), *tap(BACK)], "the other direction is not volume"
+    wheel = (e.EV_REL, e.REL_WHEEL, 1)
+    for other in ([wheel], tap(e.BTN_LEFT)):
+        send(press(BACK), *other, move(-300), release(BACK))
+        assert got() == [press(BACK), *other, move(-300), release(BACK)], "combined with something else it is a normal button"
+    send(press(FWD), move(-300), release(FWD)); assert got() == [press(FWD), move(-300), release(FWD)], "the other one is free"
+
 # One mouse whose buttons send Ctrl+C and Ctrl+V. It reports those as a keyboard with the same id.
 CTRL, C, V = e.KEY_LEFTCTRL, e.KEY_C, e.KEY_V
 mouse, extra = plug(), plug("sidevol test extra", caps=KEYBOARD)
@@ -142,6 +157,14 @@ with daemon(mouse.device.path, extra.device.path, BUTTONS="KEY_LEFTCTRL+KEY_C@12
     assert combo() == [press(CTRL), press(C)], "held alone, it arrives late"
     assert combo(press(V)) == [release(C), release(CTRL)], "and is let go when the other one joins"
     assert combo(release(V), release(C), release(CTRL)) == []
+with daemon(mouse.device.path, extra.device.path, BUTTONS="KEY_LEFTCTRL+KEY_C@1209:7a5e"):
+    mouse_copy, extra_copy = copy_of(mouse), copy_of(extra)
+    assert combo(press(CTRL), press(C)) == [] and on(mouse, mouse_copy, move(-50), move(-100)) == [move(-50), *tap(UP)]
+    assert combo(release(C), release(CTRL)) == [], "a combo as the single button"
+    assert combo(press(CTRL), press(C), release(C), release(CTRL)) == [press(CTRL), *tap(C), release(CTRL)]
+    assert combo(press(CTRL)) == []
+    time.sleep(0.25)
+    assert combo() == [press(CTRL)] and combo(release(CTRL)) == [release(CTRL)], "half of it does not wait forever"
 mouse.close(), extra.close()
 
 # Watching /dev/input. The buttons are tied to the test mouse, so the real devices are left alone.
@@ -163,9 +186,9 @@ with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e") as proc:
     assert proc.poll() is None
     fake.close()
 
-def learn(*events):
+def learn(*events, option="--learn"):
     mouse, extra, keyboard = plug(), plug("sidevol test extra", caps=KEYBOARD), plug("sidevol test keyboard", 0x7A5F, KEYBOARD)
-    proc = subprocess.Popen(["./sidevold", "--learn", "/dev/null", *(d.device.path for d in (mouse, extra, keyboard))],
+    proc = subprocess.Popen(["./sidevold", option, "/dev/null", *(d.device.path for d in (mouse, extra, keyboard))],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     time.sleep(0.4)
     for event in events:
@@ -186,7 +209,7 @@ def learn(*events):
 def hold(*codes, on=None):
     return [*((on, press(c)) for c in codes), 0.35, *((on, release(c)) for c in reversed(codes))]
 
-SAME, PART = "  That is the same button as the first one. Press a different one.", "  One of the two contains the other, so they cannot be told apart. Press a different one."
+SAME, PART = "  That is the same button as the first one. Press a different one, or press Esc and run: sidevol single", "  One of the two contains the other, so they cannot be told apart. Press a different one."
 SHORT = "  That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used."
 BACK_FWD = "BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e"
 cases = [
@@ -206,6 +229,8 @@ cases = [
 with ThreadPoolExecutor() as pool:
     for (_, wanted), result in zip(cases, pool.map(lambda case: learn(*case[0]), cases)):
         assert result == wanted, result
+    one = pool.submit(learn, *hold(BACK, FWD), *hold(C, on="mouse"), option="--learn-one")
+    assert one.result() == (0, "KEY_C@1209:7a5e", ["Button: ", "  One button at a time, please.", "Button: c"]), one.result()
 
 with tempfile.TemporaryDirectory() as tmp:
     with open(f"{tmp}/wpctl", "w") as f:
@@ -220,7 +245,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"},
-            {"BUTTONS": "BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"},
+            {"BUTTONS": "BTN_LEFT"}, {"BUTTONS": "BTN_SIDE,"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"},
             {"BUTTONS": "KEY_A,BTN_SIDE"}, {"BUTTONS": "KEY_A@1209,BTN_SIDE"}, {"BUTTONS": "KEY_ESC@1:1,BTN_SIDE"},
             {"BUTTONS": "KEY_A+KEY_B@1:1,KEY_B@1:1"}, {"BUTTONS": "@1:1,BTN_SIDE"}):
     assert subprocess.run(["./sidevold", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
@@ -232,7 +257,7 @@ with tempfile.TemporaryDirectory() as tmp:
         script = f.read().replace("/etc/sidevol.conf", conf).replace("/usr/local/bin/sidevold", f"{tmp}/sidevold")
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
     for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log'),
-                       ("sidevold", f"cat {tmp}/learned")):
+                       ("sidevold", f'echo "$1" >> {tmp}/log; cat {tmp}/learned')):
         with open(f"{tmp}/{name}", "w") as f:
             f.write(f"#!/bin/sh\n{body}\n")
         os.chmod(f"{tmp}/{name}", 0o755)
@@ -257,7 +282,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=0\n"), "short forms"
     assert cli("ho").stdout == "DIRECTION=horizontal\n"
 
-    around = "stop sidevol\nstart sidevol\n"
+    around = "stop sidevol\n--learn\nstart sidevol\n"
     for learned in (None, "KEY_A@046d:c52b,BTN_MIDDLE\n"):  # the first time nothing gets pressed
         os.remove(f"{tmp}/log")
         if learned:
