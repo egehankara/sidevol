@@ -18,7 +18,8 @@ Then, in this folder:
     make
     sudo make install
 
-It starts right away and whenever a mouse is plugged in. Remove it with `sudo make uninstall`.
+It starts right away and whenever a mouse is plugged in. Remove it with
+`sudo make uninstall`; your settings stay in `/etc/yanses.conf`, delete that file too if you want.
 
 ## Settings
 
@@ -59,7 +60,7 @@ Yukarıdaki paketleri kur, sonra bu klasörde:
     make
     sudo make install
 
-Kaldırmak için `sudo make uninstall`.
+Kaldırmak için `sudo make uninstall`. Ayarların `/etc/yanses.conf` dosyasında kalır, istersen onu da sil.
 
 ## Ayarlar
 
