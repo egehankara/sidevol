@@ -1,5 +1,6 @@
-// sidevold: hold both mouse side buttons and move the mouse to change the volume.
+// sidevold: hold two mouse buttons and move the mouse to change the volume.
 // Usage: sidevold /dev/input/eventN   (settings come from the environment, see sidevol.conf)
+//        sidevold --learn /dev/input/event*   prints the two buttons that get pressed
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -14,10 +15,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#define HOLD_MS 200 // a lone side button is held back this long, waiting for the other one
+#define HOLD_MS 200 // one button alone is held back this long, waiting for the other one
+#define LEARN_MS 15000
 
 static struct libevdev_uinput *out;
-static int held[2], sent[2]; // [0] = back, [1] = forward
+static int buttons[2] = {BTN_SIDE, BTN_EXTRA}, held[2], sent[2];
 static int gesture, pending = -1, moved, steps;
 static int horizontal, distance, percent;
 static long deadline;
@@ -69,14 +71,14 @@ static void apply_steps(void) {
     }
 }
 
-static void side_button(int i, int down) {
-    int code = BTN_SIDE + i, other = !i;
+static void button(int i, int down) {
+    int code = buttons[i], other = !i;
     held[i] = down;
     if (down && held[other]) {
         gesture = 1;
         moved = 0;
         pending = -1;
-        if (sent[other]) key(BTN_SIDE + other, 0);
+        if (sent[other]) key(buttons[other], 0);
         sent[other] = 0;
     } else if (down) {
         pending = i;
@@ -94,10 +96,11 @@ static void side_button(int i, int down) {
 static void handle(const struct input_event *e) {
     if (e->type == EV_SYN && e->code == SYN_DROPPED) return;
     if (e->type == EV_KEY && e->value == 2) return; // the clone repeats keys by itself
-    if (e->type == EV_KEY && (e->code == BTN_SIDE || e->code == BTN_EXTRA)) {
-        side_button(e->code - BTN_SIDE, e->value);
-        return;
-    }
+    for (int i = 0; i < 2; i++)
+        if (e->type == EV_KEY && e->code == buttons[i]) {
+            button(i, e->value);
+            return;
+        }
     if (held[0] && held[1] && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
         if (horizontal && e->code == REL_X) moved += e->value;
         if (!horizontal && e->code == REL_Y) moved -= e->value; // negative when moving forward
@@ -120,8 +123,74 @@ static int setting(const char *name, int fallback, int min, int max) {
     return value;
 }
 
+// Left and right click are left out: waiting for a second button would make every click late.
+static int usable(int code) { return code >= BTN_MIDDLE && code <= BTN_TASK; }
+
+static void read_buttons(void) {
+    const char *text = getenv("BUTTONS");
+    char a[32], b[32], rest;
+    if (!text || !*text) return;
+    if (sscanf(text, "%31[^,],%31[^,]%c", a, b, &rest) == 2) {
+        buttons[0] = libevdev_event_code_from_name(EV_KEY, a);
+        buttons[1] = libevdev_event_code_from_name(EV_KEY, b);
+        if (usable(buttons[0]) && usable(buttons[1]) && buttons[0] != buttons[1]) return;
+    }
+    fprintf(stderr, "BUTTONS must be two mouse buttons, like BTN_SIDE,BTN_EXTRA\n");
+    exit(2);
+}
+
+static const char *button_name(int code) {
+    return code == BTN_SIDE ? "back" : code == BTN_EXTRA ? "forward" : code == BTN_MIDDLE ? "middle"
+                                                                                       : libevdev_event_code_get_name(EV_KEY, code);
+}
+
+// Waits until two buttons of one mouse are pressed and let go. The mice are grabbed, so nothing else reacts.
+static int learn(int count, char **paths) {
+    struct pollfd p[64];
+    int mice = 0, found[2], n = 0, from = -1, down = 0;
+    for (int i = 0; i < count && mice < 64; i++) {
+        struct libevdev *dev = NULL;
+        int fd = open(paths[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd >= 0 && libevdev_new_from_fd(fd, &dev) == 0 && libevdev_has_event_code(dev, EV_REL, REL_Y) &&
+            libevdev_has_event_code(dev, EV_KEY, BTN_LEFT) && libevdev_grab(dev, LIBEVDEV_GRAB) == 0)
+            p[mice++] = (struct pollfd){.fd = fd, .events = POLLIN};
+        else if (fd >= 0)
+            close(fd);
+        libevdev_free(dev); // only the descriptor is needed from here on
+    }
+    if (!mice) return fprintf(stderr, "No mouse found, or another program is holding it.\n"), 1;
+
+    long end = now_ms() + LEARN_MS;
+    while (n < 2 || down) {
+        long wait = end - now_ms();
+        if (wait <= 0 || poll(p, mice, wait) <= 0) return fprintf(stderr, "Nothing pressed, the buttons stay as they were.\n"), 1;
+        for (int i = 0; i < mice; i++) {
+            struct input_event e;
+            if (p[i].revents & (POLLERR | POLLHUP)) p[i].fd = -1; // unplugged
+            while (p[i].fd >= 0 && read(p[i].fd, &e, sizeof e) == sizeof e) {
+                if (e.type != EV_KEY || e.value == 2) continue;
+                if (e.value == 1 && (e.code == BTN_LEFT || e.code == BTN_RIGHT))
+                    fprintf(stderr, "Left and right click cannot be used.\n");
+                if (!usable(e.code)) continue;
+                if (from != i && n < 2) from = i, n = 0, down = 0;
+                int known = n > 0 && (e.code == found[0] || (n == 2 && e.code == found[1]));
+                if (from != i || (!known && (n == 2 || !e.value))) continue;
+                down += e.value ? 1 : -1;
+                if (!known) {
+                    found[n++] = e.code;
+                    fprintf(stderr, "  %d: %s\n", n, button_name(e.code));
+                    end = now_ms() + LEARN_MS;
+                }
+            }
+        }
+    }
+    printf("%s,%s\n", libevdev_event_code_get_name(EV_KEY, found[0]), libevdev_event_code_get_name(EV_KEY, found[1]));
+    return 0;
+}
+
 int main(int argc, char **argv) {
     struct libevdev *dev;
+    if (argc > 2 && !strcmp(argv[1], "--learn")) return learn(argc - 2, argv + 2);
     if (argc != 2) return fprintf(stderr, "usage: %s /dev/input/eventN\n", argv[0]), 2;
     const char *direction = getenv("DIRECTION");
     horizontal = direction && !strcmp(direction, "horizontal");
@@ -129,16 +198,17 @@ int main(int argc, char **argv) {
         return fprintf(stderr, "DIRECTION must be vertical or horizontal\n"), 2;
     distance = 1000 / setting("SENSITIVITY", 10, 1, 100);
     percent = setting("VOLUME_STEP", 0, 0, 100);
+    read_buttons();
 
     int fd = open(argv[1], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return perror(argv[1]), 1;
     int rc = libevdev_new_from_fd(fd, &dev);
     if (rc < 0) return fprintf(stderr, "%s: %s\n", argv[1], strerror(-rc)), 1;
 
-    if (!libevdev_has_event_code(dev, EV_KEY, BTN_SIDE) ||
-        !libevdev_has_event_code(dev, EV_KEY, BTN_EXTRA) ||
+    if (!libevdev_has_event_code(dev, EV_KEY, buttons[0]) ||
+        !libevdev_has_event_code(dev, EV_KEY, buttons[1]) ||
         !libevdev_has_event_code(dev, EV_REL, REL_Y))
-        return printf("%s: no side buttons, nothing to do\n", libevdev_get_name(dev)), 0;
+        return printf("%s: does not have both buttons, nothing to do\n", libevdev_get_name(dev)), 0;
 
     // Grabbing now would leave the held button stuck on the desktop; systemd retries.
     for (int b = BTN_LEFT; b <= BTN_TASK; b++)
@@ -165,7 +235,7 @@ int main(int argc, char **argv) {
             long wait = pending < 0 ? -1 : deadline - now_ms();
             if (pending >= 0 && wait < 0) wait = 0;
             if (poll(&p, 1, wait) == 0) {
-                key(BTN_SIDE + pending, 1);
+                key(buttons[pending], 1);
                 sent[pending] = 1;
                 pending = -1;
             }

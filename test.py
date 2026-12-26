@@ -70,6 +70,31 @@ with sidevol(DIRECTION="horizontal", SENSITIVITY="20"):
     send(slide(-50)); assert got() == tap(DOWN), "left = volume down"
     send(release(BACK), release(FWD))
 
+with sidevol(BUTTONS="BTN_EXTRA,BTN_MIDDLE"):
+    send(*tap(BACK)); assert got() == tap(BACK), "a button that is not chosen is left alone"
+    send(press(e.BTN_MIDDLE)); assert got() == [], "a chosen one waits"
+    send(press(FWD), move(-100)); assert got() == tap(UP), "other buttons can be chosen"
+    send(release(FWD), release(e.BTN_MIDDLE)); assert got() == []
+
+def learn(*events):
+    global fake
+    fake = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE, e.BTN_SIDE, e.BTN_EXTRA],
+                   e.EV_REL: [e.REL_X, e.REL_Y]}, name=NAME, vendor=0x1209, product=0x7A5E)
+    time.sleep(0.5)
+    proc = subprocess.Popen(["./sidevold", "--learn", "/dev/null", fake.device.path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(0.3)
+    send(*events[:-1])
+    time.sleep(0.1)
+    assert proc.poll() is None, "waits until the buttons are let go"
+    send(events[-1])
+    out = proc.communicate(timeout=2)
+    fake.close()
+    return proc.returncode, *out
+
+assert learn(press(BACK), press(FWD), release(BACK), release(FWD)) == (0, "BTN_SIDE,BTN_EXTRA\n", "  1: back\n  2: forward\n"), "both at once"
+assert learn(*tap(FWD), move(3), *tap(FWD), *tap(e.BTN_LEFT), *tap(e.BTN_MIDDLE)) == (
+    0, "BTN_EXTRA,BTN_MIDDLE\n", "  1: forward\nLeft and right click cannot be used.\n  2: middle\n"), "one after the other"
+
 with tempfile.TemporaryDirectory() as tmp:
     with open(f"{tmp}/wpctl", "w") as f:
         f.write(f'#!/bin/sh\necho "$@" >> {tmp}/log\n')
@@ -82,16 +107,18 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(f"{tmp}/log") as f:
         assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
 
-for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"}):
+for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"},
+            {"BUTTONS": "BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"}):
     assert subprocess.run(["./sidevold", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
 
 # The sidevol command, on a copy that writes to a temporary file, with sudo and systemd kept out.
 with tempfile.TemporaryDirectory() as tmp:
     conf = f"{tmp}/sidevol.conf"
     with open("sidevol") as f, open("sidevol.conf") as c, open(conf, "w") as out:
-        script = f.read().replace("/etc/sidevol.conf", conf)
+        script = f.read().replace("/etc/sidevol.conf", conf).replace("/usr/local/bin/sidevold", f"{tmp}/sidevold")
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
-    for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log')):
+    for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log; [ "$1" != list-units ] || echo "sidevol@event6.service loaded active running"'),
+                       ("sidevold", f"cat {tmp}/learned")):
         with open(f"{tmp}/{name}", "w") as f:
             f.write(f"#!/bin/sh\n{body}\n")
         os.chmod(f"{tmp}/{name}", 0o755)
@@ -102,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     for args in (["horizontal"], ["sensitivity", "25"], ["step", "3"]):
         assert cli(*args).returncode == 0, args
-    shown = "DIRECTION=horizontal\nSENSITIVITY=25\nVOLUME_STEP=3\n"
+    shown = "DIRECTION=horizontal\nSENSITIVITY=25\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=3\n"
     assert cli().stdout.startswith(shown)
     for args in (["help"], ["he"], ["-h"], ["--help"]):
         assert cli(*args).returncode == 0 and "sensitivity <1-100>" in cli(*args).stdout
@@ -113,7 +140,19 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f.read() == "restart sidevol@*\n" * 3, "applied right away"
     for args in (["ve"], ["se", "7"], ["st", "0"]):
         assert cli(*args).returncode == 0, args
-    assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nVOLUME_STEP=0\n"), "short forms"
+    assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=0\n"), "short forms"
     assert cli("ho").stdout == "DIRECTION=horizontal\n"
+
+    around = "list-units --all --plain --no-legend sidevol@*\nstop sidevol@event6.service\nstart sidevol@event6.service\n"
+    for learned in (None, "BTN_EXTRA,BTN_MIDDLE\n"):  # the first time nothing gets pressed
+        os.remove(f"{tmp}/log")
+        if learned:
+            with open(f"{tmp}/learned", "w") as f:
+                f.write(learned)
+        done = cli("ke" if learned else "keybinds")
+        assert done.returncode == (0 if learned else 1) and done.stdout.endswith("OK, saved.\n") == bool(learned)
+        assert f"BUTTONS={(learned or 'BTN_SIDE,BTN_EXTRA').strip()}\n" in cli().stdout
+        with open(f"{tmp}/log") as f:
+            assert f.read() == around, "the service comes back either way"
 
 print("ok")

@@ -11,6 +11,7 @@ Usage: sidevol <command>      (without a command: show the current settings)
   horizontal            ho      right = louder, left = quieter
   sensitivity <1-100>   se      higher = less mouse movement needed (default 10)
   step <0-100>          st      percent per volume step, 0 = the desktop's own step (default 0)
+  keybinds              ke      choose the two buttons by pressing them (default back + forward)
   help                  he      show this help
 END
 }
@@ -31,14 +32,31 @@ case $#:$1 in
     1:horizontal | 1:ho) name=DIRECTION value=horizontal ;;
     2:sensitivity | 2:se) number "$2" 1 && name=SENSITIVITY value=$2 ;;
     2:step | 2:st) number "$2" 0 && name=VOLUME_STEP value=$2 ;;
+    1:keybinds | 1:ke) name=BUTTONS ;;
     1:-h | 1:--help | 1:help | 1:he) usage; exit ;;
     *) false ;;
 esac || { usage >&2; exit 2; }
 
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 
+if [ "$name" = BUTTONS ]; then
+    # The running service holds the mouse, so it steps aside and comes back however this ends.
+    units=$(systemctl list-units --all --plain --no-legend 'sidevol@*' | cut -d ' ' -f 1)
+    trap 'exit 1' INT TERM HUP
+    trap '[ -z "$units" ] || systemctl start $units' EXIT
+    [ -z "$units" ] || systemctl stop $units
+    echo "Press the two mouse buttons you want to hold, for example back and forward."
+    echo "The pointer stands still until you are done. Ctrl+C cancels."
+    value=$(/usr/local/bin/sidevold --learn /dev/input/event*) || exit 1
+fi
+
 if grep -q "^$name=" "$conf" 2>/dev/null; then
     sed -i "s/^$name=.*/$name=$value/" "$conf"
 else
     echo "$name=$value" >> "$conf"
-fi && systemctl restart 'sidevol@*' && echo "$name=$value"
+fi || exit 1
+if [ "$name" = BUTTONS ]; then
+    echo "OK, saved."
+else
+    systemctl restart 'sidevol@*' && echo "$name=$value"
+fi
