@@ -23,7 +23,7 @@
 
 #define HOLD_MS 200 // one button alone is held back this long, waiting for the other one
 #define RETRY_MS 50
-#define LEARN_MS 15000
+#define LEARN_MS 30000
 #define MAX 32
 #define COMBO 6 // keys that one button may send together, like Ctrl+C
 
@@ -413,7 +413,9 @@ static int learn(int count, char **paths) {
     struct libevdev *devs[64];
     const char *nodes[64];
     Combo chosen[2];
-    int n = 0;
+    struct { int device, code, attempt; } down[64];
+    int n = 0, downs = 0, attempt = 0, again = 0, i = 0;
+    struct input_event e;
     for (int i = 0; i < count && n < 64; i++) {
         int fd = open(paths[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC), keyboard = 0;
         if (fd < 0) continue;
@@ -437,27 +439,44 @@ static int learn(int count, char **paths) {
     for (int k = 0; k < 2;) {
         Combo *c = &chosen[k];
         const char *problem = NULL;
-        int down = 0, mouse_buttons = 0, tied = 0;
-        long pressed = 0, released = 0, end = now_ms() + LEARN_MS;
+        int mine = 0, mouse_buttons = 0, tied = 0;
+        long end = now_ms() + LEARN_MS, settled = 0;
         *c = (Combo){0};
+        attempt++; // keys still down from an earlier attempt do not count in this one
         fprintf(stderr, k ? "Second button: " : "First button: ");
-        // A button may send several keys, so everything until all is let go again belongs to it.
-        while (down || !(c->count || problem)) {
-            struct input_event e;
-            int i = next_key(p, n, end, &e);
+        // A button may send several keys. They count as one once nothing changes for a moment.
+        for (;;) {
+            int waiting = c->count && !problem;
+            if (!again) i = next_key(p, n, waiting ? settled : end, &e);
+            again = 0;
+            if (i < 0 && waiting) break;
             if (i < 0) return fprintf(stderr, "\nNothing pressed, the buttons stay as they were.\n"), 1;
             if (e.value && e.code == KEY_ESC) return fprintf(stderr, "\nCancelled, the buttons stay as they were.\n"), 1;
-            long time = e.input_event_sec * 1000L + e.input_event_usec / 1000;
-            down += e.value ? 1 : -1;
             if (!e.value) {
-                if (!released) released = time;
+                int d = 0;
+                while (d < downs && (down[d].device != i || down[d].code != e.code)) d++;
+                if (d == downs) continue;
+                int was_mine = down[d].attempt == attempt;
+                down[d] = down[--downs];
+                if (!was_mine) continue;
+                mine--;
+                if (!problem) problem = "That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used.";
+                if (!mine) break;
                 continue;
             }
-            pressed = time;
+            int mouse_button = is_mouse_button(e.code), left_or_right = e.code == BTN_LEFT || e.code == BTN_RIGHT;
+            if (k == 0 && waiting && mouse_button && mouse_buttons && !left_or_right) { // both pressed at once
+                again = 1;
+                break;
+            }
+            if (downs == 64) continue;
+            down[downs].device = i;
+            down[downs].code = e.code;
+            down[downs++].attempt = attempt;
+            mine++;
             if (problem) continue;
             unsigned vendor = libevdev_get_id_vendor(devs[i]), product = libevdev_get_id_product(devs[i]);
-            int mouse_button = is_mouse_button(e.code);
-            if (e.code == BTN_LEFT || e.code == BTN_RIGHT) {
+            if (left_or_right) {
                 problem = "Left and right click cannot be used.";
             } else if (!is_usable(e.code) || !(vendor || product || mouse_button)) {
                 problem = "That one cannot be used.";
@@ -469,12 +488,11 @@ static int learn(int count, char **paths) {
                 c->product = product;
                 mouse_buttons += mouse_button;
                 tied |= !mouse_button || is_virtual(nodes[i]);
+                settled = now_ms() + HOLD_MS;
             }
         }
         // A mouse button works on every mouse. A key is tied to its device, so the others are left alone.
         if (!tied) c->vendor = c->product = 0;
-        if (!problem && released - pressed < HOLD_MS)
-            problem = "That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used.";
         if (!problem && k && is_part_of(&chosen[0], c) && is_part_of(c, &chosen[0]))
             problem = "That is the same button as the first one. Press a different one.";
         if (!problem && k && (is_part_of(&chosen[0], c) || is_part_of(c, &chosen[0])))
@@ -486,6 +504,10 @@ static int learn(int count, char **paths) {
             k++;
         }
     }
+    // Let go of everything first, or the desktop would see the end of it.
+    for (long end = now_ms() + LEARN_MS; downs && (i = next_key(p, n, end, &e)) >= 0;)
+        for (int d = 0; !e.value && d < downs; d++)
+            if (down[d].device == i && down[d].code == e.code) down[d--] = down[--downs];
     for (int k = 0; k < 2; k++) {
         for (int i = 0; i < chosen[k].count; i++) printf("%s%s", i ? "+" : k ? "," : "", libevdev_event_code_get_name(EV_KEY, chosen[k].codes[i]));
         if (chosen[k].vendor || chosen[k].product) printf("@%04x:%04x", chosen[k].vendor, chosen[k].product);

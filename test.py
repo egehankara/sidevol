@@ -184,7 +184,7 @@ def learn(*events):
     return proc.returncode, out.strip(), err.replace("First button: ", "1:").replace("Second button: ", "2:").splitlines()
 
 def hold(*codes, on=None):
-    return [*((on, press(c)) for c in codes), 0.25, *((on, release(c)) for c in reversed(codes))]
+    return [*((on, press(c)) for c in codes), 0.35, *((on, release(c)) for c in reversed(codes))]
 
 SAME, PART = "  That is the same button as the first one. Press a different one.", "  One of the two contains the other, so they cannot be told apart. Press a different one."
 SHORT = "  That was too short, hold it for a moment. If you did, this button lets go by itself and cannot be used."
@@ -195,8 +195,12 @@ cases = [
      (0, "KEY_LEFTCTRL+KEY_C@1209:7a5e,KEY_LEFTCTRL+KEY_V@1209:7a5e", ["1:leftctrl + c", "2:", SAME, "2:", PART, "2:leftctrl + v"])),
     ([*hold(CTRL, on="mouse"), move(3), *hold(CTRL, on="laptop")],
      (0, "KEY_LEFTCTRL@1209:7a5e,KEY_LEFTCTRL@1209:7a5f", ["1:leftctrl", "2:leftctrl"])),
-    ([*tap(BACK), *hold(BACK, FWD), *hold(BACK), *hold(e.BTN_LEFT), *hold(FWD)],
-     (0, BACK_FWD, ["1:", SHORT, "1:", "  One button at a time, please.", "1:back", "2:", "  Left and right click cannot be used.", "2:forward"])),
+    ([press(BACK), 0.35, press(FWD), 0.35, release(BACK), release(FWD)], (0, BACK_FWD, ["1:back", "2:forward"])),
+    ([press(BACK), press(FWD), 0.35, release(BACK), release(FWD)], (0, BACK_FWD, ["1:back", "2:forward"])),
+    ([("mouse", press(CTRL)), ("mouse", press(C)), 0.35, ("mouse", press(V)), 0.35, *(("mouse", release(c)) for c in (V, C, CTRL))],
+     (0, "KEY_LEFTCTRL+KEY_C@1209:7a5e,KEY_V@1209:7a5e", ["1:leftctrl + c", "2:v"])),
+    ([*tap(BACK), *hold(BACK), *hold(e.BTN_LEFT), *hold(FWD)],
+     (0, BACK_FWD, ["1:", SHORT, "1:back", "2:", "  Left and right click cannot be used.", "2:forward"])),
     ([*hold(BACK), ("laptop", press(e.KEY_ESC))], (1, "", ["1:back", "2:", "Cancelled, the buttons stay as they were."])),
 ]
 with ThreadPoolExecutor() as pool:

@@ -45,7 +45,7 @@ if [ "$name" = BUTTONS ]; then
     trap 'systemctl start sidevol' EXIT
     systemctl stop sidevol
     echo "Choose the two mouse buttons or keys to hold, for example back and forward."
-    echo "Hold each one for a moment, then let go. Esc cancels."
+    echo "Hold each one until its name appears. Esc cancels."
     value=$(/usr/local/bin/sidevold --learn /dev/input/event*) || exit 1
 fi
 
