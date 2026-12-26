@@ -1,0 +1,16 @@
+[Unit]
+Description=Side button volume control for %I
+
+[Service]
+ExecStart=/usr/local/bin/yanses /dev/input/%i
+EnvironmentFile=-/etc/yanses.conf
+Restart=on-failure
+RestartSec=3
+Nice=-10
+DevicePolicy=closed
+DeviceAllow=char-input rw
+DeviceAllow=/dev/uinput rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
