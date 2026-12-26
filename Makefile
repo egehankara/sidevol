@@ -22,7 +22,9 @@ uninstall:
 	udevadm control --reload
 	systemctl stop 'yanses@*'
 	systemctl daemon-reload
-	@echo "Your settings are kept in /etc/yanses.conf, delete it if you do not need them."
+	@test ! -e /etc/yanses.conf || { \
+		printf 'Delete your settings (/etc/yanses.conf) too? [y/N] '; read answer; \
+		case $$answer in [yY]*) rm /etc/yanses.conf; echo 'Settings deleted.' ;; *) echo 'Settings kept.' ;; esac; }
 
 clean:
 	rm -f yansesd
