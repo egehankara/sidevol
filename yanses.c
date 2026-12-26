@@ -1,19 +1,25 @@
 // yanses: hold both mouse side buttons and move the mouse to change the volume.
-// Usage: yanses /dev/input/eventN   (STEP=<counts per volume step>, default 100)
+// Usage: yanses /dev/input/eventN   (settings come from the environment, see yanses.conf)
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <libevdev/libevdev-uinput.h>
 #include <poll.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <systemd/sd-login.h>
 #include <time.h>
+#include <unistd.h>
 
 #define HOLD_MS 200 // a lone side button is held back this long, waiting for the other one
 
 static struct libevdev_uinput *out;
 static int held[2], sent[2]; // [0] = back, [1] = forward
-static int gesture, pending = -1, moved, step = 100;
+static int gesture, pending = -1, moved, steps;
+static int horizontal, distance, percent;
 static long deadline;
 
 static long now_ms(void) {
@@ -25,6 +31,42 @@ static long now_ms(void) {
 static void key(int code, int value) {
     libevdev_uinput_write_event(out, EV_KEY, code, value);
     libevdev_uinput_write_event(out, EV_SYN, SYN_REPORT, 0);
+}
+
+// Runs wpctl as the user at the screen, because the sound server belongs to them.
+static void set_volume(int change) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        uid_t uid;
+        char amount[16], runtime[40];
+        if (sd_seat_get_active("seat0", NULL, &uid) < 0) _exit(1);
+        struct passwd *pw = getpwuid(uid);
+        if (!pw) _exit(1);
+        if (geteuid() == 0 &&
+            (initgroups(pw->pw_name, pw->pw_gid) || setgid(pw->pw_gid) || setuid(uid)))
+            _exit(1);
+        snprintf(runtime, sizeof runtime, "/run/user/%u", uid);
+        setenv("XDG_RUNTIME_DIR", runtime, 1);
+        snprintf(amount, sizeof amount, "%d%%%c", abs(change), change > 0 ? '+' : '-');
+        // The mouse waits for this, so a hung sound server must not block it.
+        execlp("timeout", "timeout", "1", "wpctl", "set-volume", "-l", "1.0",
+               "@DEFAULT_AUDIO_SINK@", amount, NULL);
+        _exit(127);
+    }
+    if (pid > 0) waitpid(pid, NULL, 0);
+}
+
+static void apply_steps(void) {
+    if (percent) {
+        int change = steps * percent;
+        set_volume(change > 100 ? 100 : change < -100 ? -100 : change);
+        steps = 0;
+    }
+    for (; steps; steps -= steps > 0 ? 1 : -1) {
+        int code = steps > 0 ? KEY_VOLUMEUP : KEY_VOLUMEDOWN;
+        key(code, 1);
+        key(code, 0);
+    }
 }
 
 static void side_button(int i, int down) {
@@ -57,22 +99,36 @@ static void handle(const struct input_event *e) {
         return;
     }
     if (held[0] && held[1] && e->type == EV_REL && (e->code == REL_X || e->code == REL_Y)) {
-        if (e->code == REL_Y) moved -= e->value; // REL_Y is negative when moving forward
-        for (; abs(moved) >= step; moved -= moved > 0 ? step : -step) {
-            int code = moved > 0 ? KEY_VOLUMEUP : KEY_VOLUMEDOWN;
-            key(code, 1);
-            key(code, 0);
-        }
+        if (horizontal && e->code == REL_X) moved += e->value;
+        if (!horizontal && e->code == REL_Y) moved -= e->value; // negative when moving forward
+        steps += moved / distance;
+        moved %= distance;
         return;
     }
     libevdev_uinput_write_event(out, e->type, e->code, e->value);
 }
 
+static int setting(const char *name, int fallback, int min, int max) {
+    const char *text = getenv(name);
+    char *end;
+    if (!text || !*text) return fallback;
+    long value = strtol(text, &end, 10);
+    if (*end || value < min || value > max) {
+        fprintf(stderr, "%s must be a number from %d to %d\n", name, min, max);
+        exit(2);
+    }
+    return value;
+}
+
 int main(int argc, char **argv) {
     struct libevdev *dev;
     if (argc != 2) return fprintf(stderr, "usage: %s /dev/input/eventN\n", argv[0]), 2;
-    if (getenv("STEP") && (step = atoi(getenv("STEP"))) < 1)
-        return fprintf(stderr, "STEP must be a positive number\n"), 2;
+    const char *direction = getenv("DIRECTION");
+    horizontal = direction && !strcmp(direction, "horizontal");
+    if (direction && *direction && !horizontal && strcmp(direction, "vertical"))
+        return fprintf(stderr, "DIRECTION must be vertical or horizontal\n"), 2;
+    distance = 1000 / setting("SENSITIVITY", 10, 1, 100);
+    percent = setting("VOLUME_STEP", 0, 0, 100);
 
     int fd = open(argv[1], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return perror(argv[1]), 1;
@@ -103,6 +159,8 @@ int main(int argc, char **argv) {
         rc = libevdev_next_event(dev, flag, &e);
         if (rc == -EAGAIN && flag == LIBEVDEV_READ_FLAG_SYNC) {
             flag = LIBEVDEV_READ_FLAG_NORMAL;
+        } else if (rc == -EAGAIN && steps) {
+            apply_steps();
         } else if (rc == -EAGAIN) {
             long wait = pending < 0 ? -1 : deadline - now_ms();
             if (pending >= 0 && wait < 0) wait = 0;

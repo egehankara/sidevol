@@ -1,15 +1,26 @@
 """End-to-end check with a fake mouse. Needs python-evdev and access to /dev/uinput."""
-import subprocess, time
+import os, subprocess, tempfile, time
+from contextlib import contextmanager
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
 NAME = "yanses test mouse"
-fake = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE, e.BTN_SIDE, e.BTN_EXTRA],
-               e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}, name=NAME, vendor=0x1209, product=0x7A5E)
-time.sleep(0.5)
-proc = subprocess.Popen(["./yanses", fake.device.path])
-time.sleep(0.5)
-clone = next(d for d in map(InputDevice, list_devices()) if d.name == NAME and d.path != fake.device.path)
-clone.grab()  # keep the test events away from the desktop
+
+@contextmanager
+def yanses(**settings):
+    global fake, clone
+    fake = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE, e.BTN_SIDE, e.BTN_EXTRA],
+                   e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}, name=NAME, vendor=0x1209, product=0x7A5E)
+    time.sleep(0.5)
+    proc = subprocess.Popen(["./yanses", fake.device.path], env=os.environ | settings)
+    try:
+        time.sleep(0.5)
+        clone = next(d for d in map(InputDevice, list_devices()) if d.name == NAME and d.path != fake.device.path)
+        clone.grab()  # keep the test events away from the desktop
+        yield
+        fake.close()
+        assert proc.wait(2) == 0, "unplugging is a clean exit"
+    finally:
+        proc.kill()
 
 def send(*events):
     for type_, code, value in events:
@@ -27,10 +38,11 @@ def got():
 def press(c): return (e.EV_KEY, c, 1)
 def release(c): return (e.EV_KEY, c, 0)
 def move(y): return (e.EV_REL, e.REL_Y, y)
+def slide(x): return (e.EV_REL, e.REL_X, x)
 def tap(c): return [press(c), release(c)]
 BACK, FWD, UP, DOWN = e.BTN_SIDE, e.BTN_EXTRA, e.KEY_VOLUMEUP, e.KEY_VOLUMEDOWN
 
-try:
+with yanses():
     send(move(5), *tap(e.BTN_LEFT))
     assert got() == [move(5), *tap(e.BTN_LEFT)], "normal use passes through"
 
@@ -41,7 +53,7 @@ try:
     assert got() == [press(FWD)], "long hold reaches the desktop"
     send(release(FWD)); assert got() == [release(FWD)]
 
-    send(press(BACK), press(FWD), (e.EV_REL, e.REL_X, 9), move(-250))
+    send(press(BACK), press(FWD), slide(900), move(-250))
     assert got() == tap(UP) * 2, "forward = volume up, cursor and buttons stay quiet"
     send(move(250)); assert got() == tap(DOWN) * 2, "backward = volume down"
     send(release(BACK), move(3), release(FWD)); assert got() == [move(3)], "no click after the gesture"
@@ -51,8 +63,26 @@ try:
     send(release(FWD), release(BACK)); assert got() == []
 
     send(*tap(BACK)); assert got() == tap(BACK), "clicks work again afterwards"
-    fake.close()
-    assert proc.wait(2) == 0, "unplugging is a clean exit"
-    print("ok")
-finally:
-    proc.kill()
+
+with yanses(DIRECTION="horizontal", SENSITIVITY="20"):
+    send(press(BACK), press(FWD), slide(100), move(900))
+    assert got() == tap(UP) * 2, "right = volume up, twice as sensitive, vertical ignored"
+    send(slide(-50)); assert got() == tap(DOWN), "left = volume down"
+    send(release(BACK), release(FWD))
+
+with tempfile.TemporaryDirectory() as tmp:
+    with open(f"{tmp}/wpctl", "w") as f:
+        f.write(f'#!/bin/sh\necho "$@" >> {tmp}/log\n')
+    os.chmod(f"{tmp}/wpctl", 0o755)
+    with yanses(VOLUME_STEP="3", PATH=f"{tmp}:{os.environ['PATH']}"):
+        send(press(BACK), press(FWD), move(-200)); time.sleep(0.2)
+        send(move(100)); time.sleep(0.2)
+        assert got() == [], "no volume keys when the amount is set"
+        send(release(BACK), release(FWD))
+    with open(f"{tmp}/log") as f:
+        assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
+
+for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"}):
+    assert subprocess.run(["./yanses", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
+
+print("ok")

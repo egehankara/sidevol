@@ -6,11 +6,14 @@ ExecStart=/usr/local/bin/yanses /dev/input/%i
 EnvironmentFile=-/etc/yanses.conf
 Restart=on-failure
 RestartSec=3
+# Exit code 2 is a wrong setting, retrying cannot fix it.
+RestartPreventExitStatus=2
 Nice=-10
 DevicePolicy=closed
 DeviceAllow=char-input rw
 DeviceAllow=/dev/uinput rw
 ProtectSystem=strict
-ProtectHome=yes
+# Not "yes": wpctl has to reach the sound server in /run/user.
+ProtectHome=read-only
 PrivateNetwork=yes
 NoNewPrivileges=yes
