@@ -104,12 +104,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert cli(*args).returncode == 0, args
     shown = "DIRECTION=horizontal\nSENSITIVITY=25\nVOLUME_STEP=3\n"
     assert cli().stdout.startswith(shown)
-    for args in (["help"], ["-h"], ["--help"]):
-        assert cli(*args).returncode == 0 and "yanses sensitivity <1-100>" in cli(*args).stdout
+    for args in (["help"], ["he"], ["-h"], ["--help"]):
+        assert cli(*args).returncode == 0 and "sensitivity <1-100>" in cli(*args).stdout
     for args in (["up"], ["sensitivity"], ["sensitivity", "0"], ["step", "101"], ["step", "2/x"], ["step", ""], ["vertical", "1"]):
         assert cli(*args).returncode == 2, args
     assert cli().stdout.startswith(shown), "wrong input changes nothing"
     with open(f"{tmp}/log") as f:
         assert f.read() == "restart yanses@*\n" * 3, "applied right away"
+    for args in (["ve"], ["se", "7"], ["st", "0"]):
+        assert cli(*args).returncode == 0, args
+    assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nVOLUME_STEP=0\n"), "short forms"
+    assert cli("ho").stdout == "DIRECTION=horizontal\n"
 
 print("ok")

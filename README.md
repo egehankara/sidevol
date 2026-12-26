@@ -23,6 +23,7 @@ It starts right away and whenever a mouse is plugged in. Remove it with `sudo ma
 ## Settings
 
 Changes apply right away and are kept in `/etc/yanses.conf`. It asks for your password.
+The first two letters are enough: `yanses ve`, `yanses se 20`.
 
 | Command | What it does | Default |
 |---|---|---|
@@ -63,6 +64,7 @@ Kaldırmak için `sudo make uninstall`.
 ## Ayarlar
 
 Hemen uygulanır ve `/etc/yanses.conf` dosyasında saklanır. Şifreni sorar.
+İlk iki harf yeter: `yanses ve`, `yanses se 20`.
 
 | Komut | Ne yapar | Varsayılan |
 |---|---|---|
