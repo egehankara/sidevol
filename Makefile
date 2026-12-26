@@ -7,20 +7,21 @@ test: sidevold
 	python3 test.py
 
 install: sidevold
+	# Left over from before there was a single service. Can go before the first release.
+	systemctl stop 'sidevol@*'
+	rm -f /etc/udev/rules.d/90-sidevol.rules /etc/systemd/system/sidevol@.service
+	udevadm control --reload
 	install -Dm755 sidevold /usr/local/bin/sidevold
 	install -Dm755 sidevol /usr/local/bin/sidevol
-	install -Dm644 sidevol@.service /etc/systemd/system/sidevol@.service
-	install -Dm644 90-sidevol.rules /etc/udev/rules.d/90-sidevol.rules
+	install -Dm644 sidevol.service /etc/systemd/system/sidevol.service
 	test -e /etc/sidevol.conf || install -Dm644 sidevol.conf /etc/sidevol.conf
 	systemctl daemon-reload
-	systemctl stop 'sidevol@*'
-	udevadm control --reload
-	udevadm trigger --subsystem-match=input --sysname-match='event*'
+	systemctl enable sidevol
+	systemctl restart sidevol
 
 uninstall:
-	rm -f /etc/udev/rules.d/90-sidevol.rules /etc/systemd/system/sidevol@.service /usr/local/bin/sidevol /usr/local/bin/sidevold
-	udevadm control --reload
-	systemctl stop 'sidevol@*'
+	-systemctl disable --now sidevol
+	rm -f /etc/systemd/system/sidevol.service /usr/local/bin/sidevol /usr/local/bin/sidevold
 	systemctl daemon-reload
 	@test ! -e /etc/sidevol.conf || { \
 		printf 'Delete your settings (/etc/sidevol.conf) too? [y/N] '; read answer; \

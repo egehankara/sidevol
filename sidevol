@@ -11,7 +11,7 @@ Usage: sidevol <command>      (without a command: show the current settings)
   horizontal            ho      right = louder, left = quieter
   sensitivity <1-100>   se      higher = less mouse movement needed (default 10)
   step <0-100>          st      percent per volume step, 0 = the desktop's own step (default 0)
-  keybinds              ke      choose the two buttons by pressing them (default back + forward)
+  keybinds              ke      choose two buttons or keys by pressing them (default back + forward)
   help                  he      show this help
 END
 }
@@ -41,12 +41,11 @@ esac || { usage >&2; exit 2; }
 
 if [ "$name" = BUTTONS ]; then
     # The running service holds the mouse, so it steps aside and comes back however this ends.
-    units=$(systemctl list-units --all --plain --no-legend 'sidevol@*' | cut -d ' ' -f 1)
     trap 'exit 1' INT TERM HUP
-    trap '[ -z "$units" ] || systemctl start $units' EXIT
-    [ -z "$units" ] || systemctl stop $units
-    echo "Press the two mouse buttons you want to hold, for example back and forward."
-    echo "The pointer stands still until you are done. Ctrl+C cancels."
+    trap 'systemctl start sidevol' EXIT
+    systemctl stop sidevol
+    echo "Press the two mouse buttons or keys you want to hold, for example back and forward."
+    echo "Mouse and keyboard stand still until you are done. Esc cancels."
     value=$(/usr/local/bin/sidevold --learn /dev/input/event*) || exit 1
 fi
 
@@ -58,5 +57,5 @@ fi || exit 1
 if [ "$name" = BUTTONS ]; then
     echo "OK, saved."
 else
-    systemctl restart 'sidevol@*' && echo "$name=$value"
+    systemctl restart sidevol && echo "$name=$value"
 fi

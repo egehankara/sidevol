@@ -1,8 +1,8 @@
 [Unit]
-Description=Side button volume control for %I
+Description=Volume control with held mouse buttons
 
 [Service]
-ExecStart=/usr/local/bin/sidevold /dev/input/%i
+ExecStart=/usr/local/bin/sidevold
 EnvironmentFile=-/etc/sidevol.conf
 Restart=on-failure
 RestartSec=3
@@ -17,3 +17,6 @@ ProtectSystem=strict
 ProtectHome=read-only
 PrivateNetwork=yes
 NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
