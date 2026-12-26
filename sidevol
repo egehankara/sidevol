@@ -1,10 +1,10 @@
 #!/bin/sh
-# Shows and changes the yanses settings. The daemon itself is yansesd.
-conf=/etc/yanses.conf
+# Shows and changes the sidevol settings. The daemon itself is sidevold.
+conf=/etc/sidevol.conf
 
 usage() {
     cat <<'END'
-Usage: yanses <command>      (without a command: show the current settings)
+Usage: sidevol <command>      (without a command: show the current settings)
 
   COMMAND               SHORT
   vertical              ve      forward = louder, backward = quieter (default)
@@ -41,4 +41,4 @@ if grep -q "^$name=" "$conf" 2>/dev/null; then
     sed -i "s/^$name=.*/$name=$value/" "$conf"
 else
     echo "$name=$value" >> "$conf"
-fi && systemctl restart 'yanses@*' && echo "$name=$value"
+fi && systemctl restart 'sidevol@*' && echo "$name=$value"

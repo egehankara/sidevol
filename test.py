@@ -3,15 +3,15 @@ import os, subprocess, tempfile, time
 from contextlib import contextmanager
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
-NAME = "yanses test mouse"
+NAME = "sidevol test mouse"
 
 @contextmanager
-def yanses(**settings):
+def sidevol(**settings):
     global fake, clone
     fake = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE, e.BTN_SIDE, e.BTN_EXTRA],
                    e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}, name=NAME, vendor=0x1209, product=0x7A5E)
     time.sleep(0.5)
-    proc = subprocess.Popen(["./yansesd", fake.device.path], env=os.environ | settings)
+    proc = subprocess.Popen(["./sidevold", fake.device.path], env=os.environ | settings)
     try:
         time.sleep(0.5)
         clone = next(d for d in map(InputDevice, list_devices()) if d.name == NAME and d.path != fake.device.path)
@@ -42,7 +42,7 @@ def slide(x): return (e.EV_REL, e.REL_X, x)
 def tap(c): return [press(c), release(c)]
 BACK, FWD, UP, DOWN = e.BTN_SIDE, e.BTN_EXTRA, e.KEY_VOLUMEUP, e.KEY_VOLUMEDOWN
 
-with yanses():
+with sidevol():
     send(move(5), *tap(e.BTN_LEFT))
     assert got() == [move(5), *tap(e.BTN_LEFT)], "normal use passes through"
 
@@ -64,7 +64,7 @@ with yanses():
 
     send(*tap(BACK)); assert got() == tap(BACK), "clicks work again afterwards"
 
-with yanses(DIRECTION="horizontal", SENSITIVITY="20"):
+with sidevol(DIRECTION="horizontal", SENSITIVITY="20"):
     send(press(BACK), press(FWD), slide(100), move(900))
     assert got() == tap(UP) * 2, "right = volume up, twice as sensitive, vertical ignored"
     send(slide(-50)); assert got() == tap(DOWN), "left = volume down"
@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(f"{tmp}/wpctl", "w") as f:
         f.write(f'#!/bin/sh\necho "$@" >> {tmp}/log\n')
     os.chmod(f"{tmp}/wpctl", 0o755)
-    with yanses(VOLUME_STEP="3", PATH=f"{tmp}:{os.environ['PATH']}"):
+    with sidevol(VOLUME_STEP="3", PATH=f"{tmp}:{os.environ['PATH']}"):
         send(press(BACK), press(FWD), move(-200)); time.sleep(0.2)
         send(move(100)); time.sleep(0.2)
         assert got() == [], "no volume keys when the amount is set"
@@ -83,13 +83,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f.read().split("\n")[:-1] == [f"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ {n}" for n in ("6%+", "3%-")]
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"}):
-    assert subprocess.run(["./yansesd", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
+    assert subprocess.run(["./sidevold", "/dev/null"], env=os.environ | bad, stderr=subprocess.DEVNULL).returncode == 2, bad
 
-# The yanses command, on a copy that writes to a temporary file, with sudo and systemd kept out.
+# The sidevol command, on a copy that writes to a temporary file, with sudo and systemd kept out.
 with tempfile.TemporaryDirectory() as tmp:
-    conf = f"{tmp}/yanses.conf"
-    with open("yanses") as f, open("yanses.conf") as c, open(conf, "w") as out:
-        script = f.read().replace("/etc/yanses.conf", conf)
+    conf = f"{tmp}/sidevol.conf"
+    with open("sidevol") as f, open("sidevol.conf") as c, open(conf, "w") as out:
+        script = f.read().replace("/etc/sidevol.conf", conf)
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
     for name, body in (("id", "echo 0"), ("systemctl", f'echo "$@" >> {tmp}/log')):
         with open(f"{tmp}/{name}", "w") as f:
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
         os.chmod(f"{tmp}/{name}", 0o755)
 
     def cli(*args):
-        return subprocess.run(["sh", "-c", script, "yanses", *args], capture_output=True, text=True,
+        return subprocess.run(["sh", "-c", script, "sidevol", *args], capture_output=True, text=True,
                               env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"})
 
     for args in (["horizontal"], ["sensitivity", "25"], ["step", "3"]):
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert cli(*args).returncode == 2, args
     assert cli().stdout.startswith(shown), "wrong input changes nothing"
     with open(f"{tmp}/log") as f:
-        assert f.read() == "restart yanses@*\n" * 3, "applied right away"
+        assert f.read() == "restart sidevol@*\n" * 3, "applied right away"
     for args in (["ve"], ["se", "7"], ["st", "0"]):
         assert cli(*args).returncode == 0, args
     assert cli().stdout.startswith("DIRECTION=vertical\nSENSITIVITY=7\nVOLUME_STEP=0\n"), "short forms"

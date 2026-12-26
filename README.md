@@ -1,4 +1,4 @@
-# yanses
+# sidevol
 
 Hold both side buttons of your mouse (back + forward) and move the mouse:
 forward turns the volume up, backward turns it down. Linux only.
@@ -23,17 +23,17 @@ It starts right away and whenever a mouse is plugged in. Remove it with
 
 ## Settings
 
-Changes apply right away and are kept in `/etc/yanses.conf`. It asks for your password.
-The first two letters are enough: `yanses ve`, `yanses se 20`.
+Changes apply right away and are kept in `/etc/sidevol.conf`. It asks for your password.
+The first two letters are enough: `sidevol ve`, `sidevol se 20`.
 
 | Command | What it does | Default |
 |---|---|---|
-| `yanses` | shows the current settings | |
-| `yanses help` | lists the commands | |
-| `yanses vertical` | forward = louder, backward = quieter | yes |
-| `yanses horizontal` | right = louder, left = quieter | |
-| `yanses sensitivity 20` | 1 to 100, higher = less movement needed | `10` |
-| `yanses step 2` | percent per step, 1 to 100; `0` = the desktop's own step | `0` |
+| `sidevol` | shows the current settings | |
+| `sidevol help` | lists the commands | |
+| `sidevol vertical` | forward = louder, backward = quieter | yes |
+| `sidevol horizontal` | right = louder, left = quieter | |
+| `sidevol sensitivity 20` | 1 to 100, higher = less movement needed | `10` |
+| `sidevol step 2` | percent per step, 1 to 100; `0` = the desktop's own step | `0` |
 
 With a step above 0 the volume is set through `wpctl` (PipeWire/WirePlumber), stops at
 100% and shows no popup. On GNOME you can keep the popup: leave it at `0` and change GNOME's own
@@ -64,17 +64,17 @@ Kaldırmak için `sudo make uninstall`. Ayarların da silinsin mi diye sorar.
 
 ## Ayarlar
 
-Hemen uygulanır ve `/etc/yanses.conf` dosyasında saklanır. Şifreni sorar.
-İlk iki harf yeter: `yanses ve`, `yanses se 20`.
+Hemen uygulanır ve `/etc/sidevol.conf` dosyasında saklanır. Şifreni sorar.
+İlk iki harf yeter: `sidevol ve`, `sidevol se 20`.
 
 | Komut | Ne yapar | Varsayılan |
 |---|---|---|
-| `yanses` | şu anki ayarları gösterir | |
-| `yanses help` | komutları listeler | |
-| `yanses vertical` | dikey: ileri = aç, geri = kıs | evet |
-| `yanses horizontal` | yatay: sağ = aç, sol = kıs | |
-| `yanses sensitivity 20` | 1-100, büyük sayı = daha az hareket yeter | `10` |
-| `yanses step 2` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
+| `sidevol` | şu anki ayarları gösterir | |
+| `sidevol help` | komutları listeler | |
+| `sidevol vertical` | dikey: ileri = aç, geri = kıs | evet |
+| `sidevol horizontal` | yatay: sağ = aç, sol = kıs | |
+| `sidevol sensitivity 20` | 1-100, büyük sayı = daha az hareket yeter | `10` |
+| `sidevol step 2` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
 
 Adım 0'dan büyükse ses `wpctl` ile (PipeWire/WirePlumber) ayarlanır, %100'de durur ve
 ses göstergesi çıkmaz. GNOME'da gösterge kalsın istersen `0` bırakıp GNOME'un kendi adımını

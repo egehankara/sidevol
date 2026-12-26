@@ -1,2 +1,0 @@
-# /devices/virtual/input holds uinput devices, including our own clones.
-ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", DEVPATH!="/devices/virtual/input/*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="yanses@%k.service"

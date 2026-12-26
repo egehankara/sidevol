@@ -2,8 +2,8 @@
 Description=Side button volume control for %I
 
 [Service]
-ExecStart=/usr/local/bin/yansesd /dev/input/%i
-EnvironmentFile=-/etc/yanses.conf
+ExecStart=/usr/local/bin/sidevold /dev/input/%i
+EnvironmentFile=-/etc/sidevol.conf
 Restart=on-failure
 RestartSec=3
 # Exit code 2 is a wrong setting, retrying cannot fix it.
