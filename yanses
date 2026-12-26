@@ -4,20 +4,14 @@ conf=/etc/yanses.conf
 
 usage() {
     cat <<'END'
-Usage:
-  yanses                       show the current settings
-  yanses vertical              forward = louder, backward = quieter
-  yanses horizontal            right = louder, left = quieter
-  yanses sensitivity <1-100>   higher = less mouse movement needed
-  yanses step <0-100>          percent per volume step, 0 = the desktop's own step
-  yanses help                  show this help
+Usage: yanses <command>      (without a command: show the current settings)
 
-Every command has a short form, its first two letters:
-  yanses ve      same as  yanses vertical
-  yanses ho      same as  yanses horizontal
-  yanses se 20   same as  yanses sensitivity 20
-  yanses st 2    same as  yanses step 2
-  yanses he      same as  yanses help
+  COMMAND               SHORT
+  vertical              ve      forward = louder, backward = quieter
+  horizontal            ho      right = louder, left = quieter
+  sensitivity <1-100>   se      higher = less mouse movement needed
+  step <0-100>          st      percent per volume step, 0 = the desktop's own step
+  help                  he      show this help
 END
 }
 
