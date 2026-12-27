@@ -1,0 +1,106 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
+    <img src="../demo-dark.webp" alt="İki yan tuşu basılı bir fare. Fare ileri ya da sağa gidince ses açılıyor, geri ya da sola gidince kısılıyor." width="540">
+  </picture>
+</p>
+
+<h1 align="center">sidevol</h1>
+
+<p align="center">
+  <b>Ses düğmen artık faren.</b><br>
+  İki yan tuşa birlikte bas, fareyi oynat, ses peşinden gelsin.
+</p>
+
+<p align="center">
+  <a href="../../README.md">English</a> · <b>Türkçe</b>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
+  <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Wayland ve X11'de çalışır">
+  <img src="https://img.shields.io/badge/needs-systemd-555" alt="systemd gerekir">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="Lisans: MIT"></a>
+</p>
+
+## Kurulum
+
+### Debian, Ubuntu
+
+[Son sürümden](https://github.com/egehankara/sidevol/releases/latest) `.deb` dosyasını indir, sonra indirdiğin klasörde:
+
+```sh
+sudo apt install ./sidevol_*_amd64.deb
+```
+
+64 bit Intel ve AMD bilgisayarlar içindir. Kaldırmak için `sudo apt remove sidevol`, ayarlarını da silmek için `sudo apt purge sidevol` yaz.
+
+### Diğer sistemler, kaynaktan
+
+1. Derlemek için gerekenleri kur:
+
+   | Sistem | Komut |
+   |---|---|
+   | Debian, Ubuntu | `sudo apt install git build-essential pkg-config libevdev-dev libsystemd-dev` |
+   | Fedora | `sudo dnf install git gcc make pkgconf libevdev-devel systemd-devel` |
+   | Arch | `sudo pacman -S git base-devel libevdev` |
+
+2. Derle ve kur:
+
+   ```sh
+   git clone https://github.com/egehankara/sidevol
+   cd sidevol
+   make
+   sudo make install
+   ```
+
+Kaldırmak için aynı klasörde `sudo make uninstall` yaz; ayarların da silinsin mi diye sorar.
+
+İki yolda da hemen çalışmaya başlar, bilgisayarı yeniden başlatınca da kendiliğinden açılır. Sonradan taktığın fare de çalışır. İki yoldan yalnızca birini kullan.
+
+## Kullanım
+
+**İki** yan tuşa (geri + ileri) birlikte bas ve fareyi oynat: ileri itince ses açılır, geri çekince kısılır. İmleç yerinde kalır.
+
+Tek tek basınca yan tuşlar eskisi gibi çalışır.
+
+Başka tuşlar mı kullanmak istiyorsun? `sidevol keybinds` yaz. Önce birinci tuşu, sonra ikinciyi ister: her birini adı ekrana gelene kadar basılı tut. Fare tuşu, klavye tuşu ve Ctrl+C gibi birleşik tuş gönderen fare tuşu olur. Yalnızca sol tık, sağ tık ve Esc olmaz.
+
+Tek boş tuşun mu var ya da iki tuşun da aynı şeyi mi gönderiyor? `sidevol single` yaz ve bir tuş seç: onu basılı tutup fareyi oynat. Oynatmadan bırakırsan tuş normal işini yapar. `sidevol keybinds` ile iki tuşa dönersin.
+
+## Ayarlar
+
+Değişiklikler hemen uygulanır. Komutların ilk iki harfi yeter.
+
+| Komut | Kısası | Ne yapar | Varsayılan |
+|---|---|---|---|
+| `sidevol` | | şu anki ayarları gösterir | |
+| `sidevol vertical` | `ve` | ileri = aç, geri = kıs | evet |
+| `sidevol horizontal` | `ho` | sağ = aç, sol = kıs | |
+| `sidevol sensitivity 20` | `se 20` | 1-100, büyük sayı = daha az hareket yeter | `10` |
+| `sidevol step 2` | `st 2` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
+| `sidevol keybinds` | `ke` | iki fare ya da klavye tuşunu, onlara basarak seçersin | geri + ileri |
+| `sidevol single` | `si` | tek fare ya da klavye tuşu kullanırsın, ona basarak seçersin | kapalı |
+| `sidevol help` | `he` | komutları listeler | |
+
+Adım 0'dan büyükse ses `wpctl` ile (PipeWire ve WirePlumber) ayarlanır, %100'de durur ve ses göstergesi çıkmaz. GNOME'da gösterge kalsın istersen `0` bırakıp GNOME'un kendi adımını değiştir; bu klavyedeki ses tuşlarını da etkiler:
+
+```sh
+gsettings set org.gnome.settings-daemon.plugins.media-keys volume-step 2
+```
+
+## Bilmen gerekenler
+
+- Hiçbir şey olmuyor mu? `sidevol` yaz: servis çalışmıyorsa, seçilen tuşlar takılı hiçbir aygıtta yoksa ya da fareyi başka bir program tutuyorsa ayarların altında söyler.
+- Tek tuş seçince o tuş normal işini sen bırakınca yapar, bu yüzden basılı tutunca harf tekrarlamaz.
+- İki tuş seçince birini tek başına basılı tutunca programlara 0,2 saniye geç ulaşır, çünkü sidevol öbür tuşu bekler. Oyunda fark edebilirsin. Harf seçersen ikisini hızlı yazmak basılı tutmak sayılabilir; Ctrl, Alt ya da F tuşları daha uygun.
+- Fareyi, klavyeden tuş seçersen klavyeyi de kendi üstüne alır. Yazdıkların hiçbir yere kaydedilmez, gönderilmez. input-remapper ve keyd gibi bir aracın tuttuğu aygıtı paylaşamaz.
+- Klavye tuşu, seçtiğin aygıta bağlıdır. Bazı fareler kabloluyken ve kablosuzken farklı aygıt sayılır; geçiş yapınca tuş çalışmazsa komutu yeniden çalıştır.
+- Sesi yalnızca fare değiştirir, touchpad'de parmak gezdirmek değiştirmez.
+- Sway ve i3 gibi pencere yöneticilerinde ses tuşlarına bir görev ata ya da adımı 0'dan büyük yap.
+
+GNOME ve Wayland üzerinde yapıldı ve denendi.
+
+## Lisans
+
+[MIT](../../LICENSE)

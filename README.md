@@ -1,83 +1,106 @@
-# sidevol
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/demo-light.webp">
+    <img src="docs/demo-dark.webp" alt="A mouse with its two side buttons held down. Moving it forward or right turns the volume up, moving it back or left turns it down." width="540">
+  </picture>
+</p>
 
-Hold both side buttons of your mouse (back + forward) and move the mouse:
-forward turns the volume up, backward turns it down. Linux only.
+<h1 align="center">sidevol</h1>
 
-The side buttons keep working normally when pressed one at a time.
+<p align="center">
+  <b>Your mouse is the volume knob.</b><br>
+  Hold both side buttons, move the mouse, and the volume follows.
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="docs/readme/README.tr.md">Türkçe</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
+  <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Works on Wayland and X11">
+  <img src="https://img.shields.io/badge/needs-systemd-555" alt="Needs systemd">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="License: MIT"></a>
+</p>
 
 ## Install
 
-Needs systemd, a C compiler, make, pkg-config and the libevdev and libsystemd headers:
+### Debian, Ubuntu
 
-- Debian/Ubuntu: `sudo apt install build-essential pkg-config libevdev-dev libsystemd-dev`
-- Fedora: `sudo dnf install gcc make pkgconf libevdev-devel systemd-devel`
-- Arch: `sudo pacman -S base-devel libevdev`
+Download the `.deb` file from the [latest release](https://github.com/egehankara/sidevol/releases/latest), then in the folder you saved it to:
 
-Then, in this folder:
+```sh
+sudo apt install ./sidevol_*_amd64.deb
+```
 
-    make
-    sudo make install
+It is for 64-bit Intel and AMD computers. To remove it, run `sudo apt remove sidevol`, or `sudo apt purge sidevol` to delete your settings too.
 
-It starts right away and whenever a mouse is plugged in. Remove it with
-`sudo make uninstall`; it asks whether to delete your settings too.
+### Other systems, from source
+
+1. Install what it needs to build:
+
+   | System | Command |
+   |---|---|
+   | Debian, Ubuntu | `sudo apt install git build-essential pkg-config libevdev-dev libsystemd-dev` |
+   | Fedora | `sudo dnf install git gcc make pkgconf libevdev-devel systemd-devel` |
+   | Arch | `sudo pacman -S git base-devel libevdev` |
+
+2. Build and install it:
+
+   ```sh
+   git clone https://github.com/egehankara/sidevol
+   cd sidevol
+   make
+   sudo make install
+   ```
+
+To remove it, run `sudo make uninstall` in the same folder; it asks whether to delete your settings too.
+
+Either way it starts right away, and again whenever you restart. A mouse you plug in later works too. Use only one of the two ways, not both.
+
+## Use
+
+Hold **both** side buttons (back + forward) and move the mouse: forward is louder, back is quieter. The pointer stays where it is.
+
+Pressed one at a time, the side buttons work as they always did.
+
+Would you rather use other buttons? Run `sidevol keybinds`. It asks for the first one, then the second one: hold each one until its name appears. Mouse buttons, keyboard keys and mouse buttons that send a combination like Ctrl+C all work. Only left click, right click and Esc cannot be used.
+
+Just one free button, or two that send the same key? Run `sidevol single` and choose one: hold it and move the mouse. If you let go without moving, it does its usual job. `sidevol keybinds` brings back two buttons.
 
 ## Settings
 
-Changes apply right away and are kept in `/etc/sidevol.conf`. It asks for your password.
-The first two letters are enough: `sidevol ve`, `sidevol se 20`.
+Changes apply right away. The first two letters of a command are enough.
 
-| Command | What it does | Default |
-|---|---|---|
-| `sidevol` | shows the current settings | |
-| `sidevol help` | lists the commands | |
-| `sidevol vertical` | forward = louder, backward = quieter | yes |
-| `sidevol horizontal` | right = louder, left = quieter | |
-| `sidevol sensitivity 20` | 1 to 100, higher = less movement needed | `10` |
-| `sidevol step 2` | percent per step, 1 to 100; `0` = the desktop's own step | `0` |
+| Command | Short | What it does | Default |
+|---|---|---|---|
+| `sidevol` | | shows the current settings | |
+| `sidevol vertical` | `ve` | forward = louder, back = quieter | yes |
+| `sidevol horizontal` | `ho` | right = louder, left = quieter | |
+| `sidevol sensitivity 20` | `se 20` | 1 to 100, higher = less movement needed | `10` |
+| `sidevol step 2` | `st 2` | percent per volume step, 1 to 100; `0` = the desktop's own step | `0` |
+| `sidevol keybinds` | `ke` | choose two buttons or keys by pressing them | back + forward |
+| `sidevol single` | `si` | use only one button or key, chosen by pressing it | off |
+| `sidevol help` | `he` | lists the commands | |
 
-With a step above 0 the volume is set through `wpctl` (PipeWire/WirePlumber), stops at
-100% and shows no popup. On GNOME you can keep the popup: leave it at `0` and change GNOME's own
-step, which also applies to the keyboard keys (1 to 20):
+With a step above 0 the volume is set through `wpctl` (PipeWire with WirePlumber), stops at 100% and shows no popup. To keep the popup on GNOME, leave it at `0` and change GNOME's own step, which also applies to the volume keys on your keyboard:
 
-    gsettings set org.gnome.settings-daemon.plugins.media-keys volume-step 2
+```sh
+gsettings set org.gnome.settings-daemon.plugins.media-keys volume-step 2
+```
 
 ## Good to know
 
-- By default it sends the normal volume keys, so it works on X11 and Wayland. On window managers
-  without a desktop (Sway, i3...) the volume keys must be bound to something.
-- A side button held alone reaches programs after 0.2 seconds, a short click when released.
-- It takes over the mouse, so it cannot share it with input-remapper, keyd and similar tools.
+- Nothing happens? Run `sidevol`: below the settings it says so if the service is not running, no connected device has the chosen buttons, or another program holds the mouse.
+- A single button does its usual job when you let go of it, so holding it down does not repeat a key.
+- With two buttons, a chosen button held on its own reaches programs after 0.2 seconds, because sidevol waits for the other one. You may notice it in games. With letter keys, typing both quickly can count as holding them, so Ctrl, Alt or F keys are a better pick.
+- It takes over the mouse, and the keyboard if you choose a key on it. Nothing you type is stored or sent anywhere. A device that input-remapper, keyd or a similar tool already holds cannot be shared.
+- A keyboard key belongs to the device you chose it on. Some mice count as a different device with and without their cable; if a key stops working after switching, run the command again.
+- Moving a finger on a touchpad does not change the volume, only a mouse does.
+- On window managers such as Sway or i3, bind the volume keys to something, or set a step above 0.
 
----
+Made and tested on GNOME with Wayland.
 
-# Türkçe
+## License
 
-Farenin iki yan tuşuna (geri + ileri) birlikte bas ve fareyi oynat: ileri itince ses
-açılır, geri çekince kısılır. Sadece Linux. Tuşlar tek tek basılınca eskisi gibi çalışır.
-
-Yukarıdaki paketleri kur, sonra bu klasörde:
-
-    make
-    sudo make install
-
-Kaldırmak için `sudo make uninstall`. Ayarların da silinsin mi diye sorar.
-
-## Ayarlar
-
-Hemen uygulanır ve `/etc/sidevol.conf` dosyasında saklanır. Şifreni sorar.
-İlk iki harf yeter: `sidevol ve`, `sidevol se 20`.
-
-| Komut | Ne yapar | Varsayılan |
-|---|---|---|
-| `sidevol` | şu anki ayarları gösterir | |
-| `sidevol help` | komutları listeler | |
-| `sidevol vertical` | dikey: ileri = aç, geri = kıs | evet |
-| `sidevol horizontal` | yatay: sağ = aç, sol = kıs | |
-| `sidevol sensitivity 20` | 1-100, büyük sayı = daha az hareket yeter | `10` |
-| `sidevol step 2` | adım başına yüzde, 1-100; `0` = masaüstünün kendi adımı | `0` |
-
-Adım 0'dan büyükse ses `wpctl` ile (PipeWire/WirePlumber) ayarlanır, %100'de durur ve
-ses göstergesi çıkmaz. GNOME'da gösterge kalsın istersen `0` bırakıp GNOME'un kendi adımını
-değiştir (1-20, klavyedeki ses tuşlarını da etkiler):
-
-    gsettings set org.gnome.settings-daemon.plugins.media-keys volume-step 2
+[MIT](LICENSE)
