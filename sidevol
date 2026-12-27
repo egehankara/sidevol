@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 Egehan Kara
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Shows and changes the sidevol settings. The daemon itself is sidevold.
 conf=/etc/sidevol.conf
 

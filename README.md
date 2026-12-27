@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Works on Wayland and X11">
   <img src="https://img.shields.io/badge/needs-systemd-555" alt="Needs systemd">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555" alt="License: GPL-3.0"></a>
 </p>
 
 ## Install
@@ -115,4 +115,4 @@ Made and tested on GNOME with Wayland.
 
 ## License
 
-[MIT](LICENSE)
+[GPL-3.0-or-later](LICENSE), © 2026 Egehan Kara

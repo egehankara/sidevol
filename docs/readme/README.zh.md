@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="支持 Wayland 和 X11">
   <img src="https://img.shields.io/badge/needs-systemd-555" alt="需要 systemd">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="许可证：MIT"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555" alt="许可证：GPL-3.0"></a>
 </p>
 
 ## 安装
@@ -115,4 +115,4 @@ gsettings set org.gnome.settings-daemon.plugins.media-keys volume-step 2
 
 ## 许可证
 
-[MIT](../../LICENSE)
+[GPL-3.0-or-later](../../LICENSE), © 2026 Egehan Kara

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Egehan Kara
+// SPDX-License-Identifier: GPL-3.0-or-later
 // sidevold: hold two mouse buttons or keys (or just one) and move the mouse to change the volume.
 // Usage: sidevold                   watches every mouse and keyboard that is needed
 //        sidevold <device>...       only these, ends when they are gone

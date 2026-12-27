@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Wayland와 X11에서 작동">
   <img src="https://img.shields.io/badge/needs-systemd-555" alt="systemd 필요">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="라이선스: MIT"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555" alt="라이선스: GPL-3.0"></a>
 </p>
 
 ## 설치
@@ -115,4 +115,4 @@ GNOME(Wayland)에서 만들고 테스트했습니다.
 
 ## 라이선스
 
-[MIT](../../LICENSE)
+[GPL-3.0-or-later](../../LICENSE), © 2026 Egehan Kara

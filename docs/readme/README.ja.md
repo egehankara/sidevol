@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Wayland と X11 で動作">
   <img src="https://img.shields.io/badge/needs-systemd-555" alt="systemd が必要">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="ライセンス: MIT"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555" alt="ライセンス: GPL-3.0"></a>
 </p>
 
 ## インストール
@@ -115,4 +115,4 @@ GNOME(Wayland)で開発し、動作を確認しています。
 
 ## ライセンス
 
-[MIT](../../LICENSE)
+[GPL-3.0-or-later](../../LICENSE), © 2026 Egehan Kara

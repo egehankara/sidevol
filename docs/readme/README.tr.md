@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-4493f8" alt="Platform: Linux">
   <img src="https://img.shields.io/badge/works_on-Wayland_%7C_X11-4493f8" alt="Wayland ve X11'de çalışır">
   <img src="https://img.shields.io/badge/needs-systemd-555" alt="systemd gerekir">
-  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="Lisans: MIT"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555" alt="Lisans: GPL-3.0"></a>
 </p>
 
 ## Kurulum
@@ -115,4 +115,4 @@ GNOME ve Wayland üzerinde yapıldı ve denendi.
 
 ## Lisans
 
-[MIT](../../LICENSE)
+[GPL-3.0-or-later](../../LICENSE), © 2026 Egehan Kara
