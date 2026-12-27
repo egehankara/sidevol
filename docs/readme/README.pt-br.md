@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="Um mouse com os dois botões laterais pressionados. Movê-lo para a frente ou para a direita aumenta o volume; para trás ou para a esquerda diminui." width="540">
+    <img src="../demo-dark.webp" alt="Um mouse, primeiro com os dois botões laterais pressionados e depois com apenas um. Movê-lo para a frente aumenta o volume; para trás diminui." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Seu mouse é o botão de volume.</b><br>
-  Segure os dois botões laterais, mova o mouse e o volume acompanha.
+  Segure os dois botões laterais, ou só um, se preferir, mova o mouse e o volume acompanha.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ Das duas formas o sidevol começa na hora e depois sempre que o computador é li
 
 ## Uso
 
-Segure **os dois** botões laterais (voltar + avançar) e mova o mouse: para a frente aumenta, para trás diminui. O ponteiro fica onde está.
+**Dois botões (padrão):** segure os dois botões laterais (voltar + avançar) e mova o mouse: para a frente aumenta, para trás diminui. O ponteiro fica onde está. Pressionados um de cada vez, os botões laterais funcionam como sempre.
 
-Pressionados um de cada vez, os botões laterais funcionam como sempre.
+**Um botão:** execute `sidevol single` e segure o botão que você quer até o nome aparecer. Depois disso, basta segurá-lo e mover o mouse. Se você soltar sem mover, ele faz o de sempre. `sidevol keybinds` volta para os dois botões.
 
-Prefere outros botões? Execute `sidevol keybinds`. Ele pede o primeiro e depois o segundo: segure cada um até o nome aparecer. Servem botões do mouse, teclas do teclado e botões do mouse que enviam uma combinação como Ctrl+C. Só não dá para usar o clique esquerdo, o clique direito e o Esc.
-
-Só tem um botão livre, ou dois que enviam a mesma coisa? Execute `sidevol single` e escolha um: segure-o e mova o mouse. Se você soltar sem mover, ele faz o de sempre. `sidevol keybinds` volta para os dois botões.
+**Outros botões:** `sidevol keybinds` pede dois, um depois do outro, e `sidevol single` pede um. Servem botões do mouse, teclas do teclado e botões do mouse que enviam uma combinação como Ctrl+C. Só não dá para usar o clique esquerdo, o clique direito e o Esc.
 
 ## Configurações
 

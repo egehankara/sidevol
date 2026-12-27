@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="Une souris avec ses deux boutons latéraux enfoncés. L'avancer ou la déplacer à droite augmente le volume, la reculer ou la déplacer à gauche le baisse." width="540">
+    <img src="../demo-dark.webp" alt="Une souris, d'abord avec ses deux boutons latéraux enfoncés, puis avec un seul. L'avancer augmente le volume, la reculer le baisse." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Votre souris est le bouton de volume.</b><br>
-  Maintenez les deux boutons latéraux, bougez la souris, et le volume suit.
+  Maintenez les deux boutons latéraux, ou un seul si vous préférez, bougez la souris, et le volume suit.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ Dans les deux cas, sidevol démarre aussitôt, puis à chaque démarrage de l'or
 
 ## Utilisation
 
-Maintenez les **deux** boutons latéraux (précédent + suivant) et bougez la souris : vers l'avant, c'est plus fort, vers l'arrière, moins fort. Le pointeur reste où il est.
+**Deux boutons (par défaut) :** maintenez les deux boutons latéraux (précédent + suivant) et bougez la souris : vers l'avant, c'est plus fort, vers l'arrière, moins fort. Le pointeur reste où il est. Pressés un par un, les boutons latéraux fonctionnent comme d'habitude.
 
-Pressés un par un, les boutons latéraux fonctionnent comme d'habitude.
+**Un seul bouton :** lancez `sidevol single` et maintenez le bouton voulu jusqu'à ce que son nom apparaisse. Ensuite, il suffit de le maintenir et de bouger la souris. Si vous le relâchez sans bouger, il fait son travail habituel. `sidevol keybinds` rétablit les deux boutons.
 
-Vous préférez d'autres boutons ? Lancez `sidevol keybinds`. La commande demande le premier, puis le second : maintenez chacun jusqu'à ce que son nom apparaisse. Les boutons de souris, les touches du clavier et les boutons de souris qui envoient une combinaison comme Ctrl+C fonctionnent tous. Seuls le clic gauche, le clic droit et Échap sont exclus.
-
-Un seul bouton libre, ou deux qui envoient la même chose ? Lancez `sidevol single` et choisissez-en un : maintenez-le et bougez la souris. Si vous le relâchez sans bouger, il fait son travail habituel. `sidevol keybinds` rétablit les deux boutons.
+**D'autres boutons :** `sidevol keybinds` en demande deux, l'un après l'autre, et `sidevol single` un seul. Les boutons de souris, les touches du clavier et les boutons de souris qui envoient une combinaison comme Ctrl+C fonctionnent tous. Seuls le clic gauche, le clic droit et Échap sont exclus.
 
 ## Réglages
 

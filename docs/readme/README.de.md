@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="Eine Maus mit zwei gedrückten Seitentasten. Nach vorne oder rechts wird es lauter, nach hinten oder links leiser." width="540">
+    <img src="../demo-dark.webp" alt="Eine Maus, erst mit beiden gedrückten Seitentasten, dann mit nur einer. Nach vorne wird es lauter, nach hinten leiser." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Deine Maus ist der Lautstärkeregler.</b><br>
-  Halte beide Seitentasten gedrückt, bewege die Maus, und die Lautstärke folgt.
+  Halte beide Seitentasten oder, wenn du magst, nur eine gedrückt, bewege die Maus, und die Lautstärke folgt.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ Auf beiden Wegen startet sidevol sofort und danach bei jedem Systemstart. Eine s
 
 ## Benutzung
 
-Halte **beide** Seitentasten (zurück + vor) gedrückt und bewege die Maus: nach vorne wird es lauter, nach hinten leiser. Der Zeiger bleibt, wo er ist.
+**Zwei Tasten (Standard):** Halte beide Seitentasten (zurück + vor) gedrückt und bewege die Maus: nach vorne wird es lauter, nach hinten leiser. Der Zeiger bleibt, wo er ist. Einzeln gedrückt funktionieren die Seitentasten wie immer.
 
-Einzeln gedrückt funktionieren die Seitentasten wie immer.
+**Eine Taste:** Führe `sidevol single` aus und halte die gewünschte Taste gedrückt, bis ihr Name erscheint. Danach genügt es, sie zu halten und die Maus zu bewegen. Lässt du sie ohne Bewegung los, tut sie das Übliche. `sidevol keybinds` bringt die zwei Tasten zurück.
 
-Lieber andere Tasten? Führe `sidevol keybinds` aus. Der Befehl fragt erst nach der ersten, dann nach der zweiten: Halte jede gedrückt, bis ihr Name erscheint. Maustasten, Tasten der Tastatur und Maustasten, die eine Kombination wie Strg+C senden, funktionieren alle. Nur Linksklick, Rechtsklick und Esc gehen nicht.
-
-Nur eine Taste frei, oder zwei, die dasselbe senden? Führe `sidevol single` aus und wähle eine: Halte sie gedrückt und bewege die Maus. Lässt du sie ohne Bewegung los, tut sie das Übliche. `sidevol keybinds` bringt die zwei Tasten zurück.
+**Andere Tasten:** `sidevol keybinds` fragt nacheinander nach zwei Tasten, `sidevol single` nach einer. Maustasten, Tasten der Tastatur und Maustasten, die eine Kombination wie Strg+C senden, funktionieren alle. Nur Linksklick, Rechtsklick und Esc gehen nicht.
 
 ## Einstellungen
 

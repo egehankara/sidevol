@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="Mysz z wciśniętymi dwoma bocznymi przyciskami. Ruch do przodu lub w prawo zwiększa głośność, a do tyłu lub w lewo ją zmniejsza." width="540">
+    <img src="../demo-dark.webp" alt="Mysz, najpierw z wciśniętymi dwoma bocznymi przyciskami, potem tylko z jednym. Ruch do przodu zwiększa głośność, a do tyłu ją zmniejsza." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Twoja mysz to pokrętło głośności.</b><br>
-  Przytrzymaj oba boczne przyciski, poruszaj myszą, a głośność podąży za nią.
+  Przytrzymaj oba boczne przyciski albo, jeśli wolisz, tylko jeden, poruszaj myszą, a głośność podąży za nią.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ W obu przypadkach sidevol uruchamia się od razu, a potem przy każdym starcie k
 
 ## Używanie
 
-Przytrzymaj **oba** boczne przyciski (wstecz + dalej) i poruszaj myszą: do przodu jest głośniej, do tyłu ciszej. Wskaźnik zostaje na miejscu.
+**Dwa przyciski (domyślnie):** przytrzymaj oba boczne przyciski (wstecz + dalej) i poruszaj myszą: do przodu jest głośniej, do tyłu ciszej. Wskaźnik zostaje na miejscu. Naciskane pojedynczo, boczne przyciski działają tak jak zawsze.
 
-Naciskane pojedynczo, boczne przyciski działają tak jak zawsze.
+**Jeden przycisk:** wpisz `sidevol single` i przytrzymaj wybrany przycisk, aż pojawi się jego nazwa. Od tej pory wystarczy go przytrzymać i poruszać myszą. Jeśli puścisz go bez ruchu, zadziała jak zwykle. `sidevol keybinds` przywraca dwa przyciski.
 
-Wolisz inne przyciski? Wpisz `sidevol keybinds`. Polecenie poprosi o pierwszy, a potem o drugi: przytrzymaj każdy, aż pojawi się jego nazwa. Działają przyciski myszy, klawisze klawiatury i przyciski myszy, które wysyłają skrót, np. Ctrl+C. Nie można użyć tylko lewego i prawego przycisku myszy oraz Esc.
-
-Masz tylko jeden wolny przycisk albo dwa, które wysyłają to samo? Wpisz `sidevol single` i wybierz jeden: przytrzymaj go i poruszaj myszą. Jeśli puścisz go bez ruchu, zadziała jak zwykle. `sidevol keybinds` przywraca dwa przyciski.
+**Inne przyciski:** `sidevol keybinds` prosi po kolei o dwa, a `sidevol single` o jeden. Działają przyciski myszy, klawisze klawiatury i przyciski myszy, które wysyłają skrót, np. Ctrl+C. Nie można użyć tylko lewego i prawego przycisku myszy oraz Esc.
 
 ## Ustawienia
 

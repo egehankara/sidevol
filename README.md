@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/demo-light.webp">
-    <img src="docs/demo-dark.webp" alt="A mouse with its two side buttons held down. Moving it forward or right turns the volume up, moving it back or left turns it down." width="540">
+    <img src="docs/demo-dark.webp" alt="A mouse, first with both side buttons held down, then with only one. Moving it forward turns the volume up, moving it back turns it down." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Your mouse is the volume knob.</b><br>
-  Hold both side buttons, move the mouse, and the volume follows.
+  Hold both side buttons, or just one if you like, move the mouse, and the volume follows.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ Either way it starts right away, and again whenever you restart. A mouse you plu
 
 ## Use
 
-Hold **both** side buttons (back + forward) and move the mouse: forward is louder, back is quieter. The pointer stays where it is.
+**Two buttons (default):** hold both side buttons (back + forward) and move the mouse: forward is louder, back is quieter. The pointer stays where it is. Pressed one at a time, the side buttons work as they always did.
 
-Pressed one at a time, the side buttons work as they always did.
+**One button:** run `sidevol single` and hold the button you want until its name appears. From then on, hold it and move the mouse. If you let go without moving, it does its usual job. `sidevol keybinds` brings back two buttons.
 
-Would you rather use other buttons? Run `sidevol keybinds`. It asks for the first one, then the second one: hold each one until its name appears. Mouse buttons, keyboard keys and mouse buttons that send a combination like Ctrl+C all work. Only left click, right click and Esc cannot be used.
-
-Just one free button, or two that send the same key? Run `sidevol single` and choose one: hold it and move the mouse. If you let go without moving, it does its usual job. `sidevol keybinds` brings back two buttons.
+**Other buttons:** `sidevol keybinds` asks for two, one after the other, and `sidevol single` for one. Mouse buttons, keyboard keys and mouse buttons that send a combination like Ctrl+C all work. Only left click, right click and Esc cannot be used.
 
 ## Settings
 

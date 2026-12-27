@@ -11,12 +11,12 @@ THEMES = {
     "dark": dict(text="#f0f6fc", dim="#9198a1", line="#3d444d", panel="#151b23", accent="#4493f8", back="#0d1117"),
     "light": dict(text="#1f2328", dim="#59636e", line="#d1d9e0", panel="#f6f8fa", accent="#0969da", back="#ffffff"),
 }
-KEYS = {  # seconds -> value, eased in between; forward and right are +1
+KEYS = {  # seconds -> value, eased in between; forward is +1
     "press": [(0.6, 0), (0.8, 1), (4.5, 1), (4.7, 0), (5.6, 0), (5.8, 1), (9.5, 1), (9.7, 0)],
-    "y": [(1.1, 0), (1.9, 1), (2.1, 1), (3.4, -1), (3.6, -1), (4.3, 0)],
-    "x": [(6.1, 0), (6.9, 1), (7.1, 1), (8.4, -1), (8.6, -1), (9.3, 0)],
+    "y": [(1.1, 0), (1.9, 1), (2.1, 1), (3.4, -1), (3.6, -1), (4.3, 0),
+          (6.1, 0), (6.9, 1), (7.1, 1), (8.4, -1), (8.6, -1), (9.3, 0)],
 }
-SIDEWAYS, END = (5.1, 10.1), 10.2
+SINGLE, END = (5.1, 10.1), 10.2  # when only one button is used
 WAIST = [(-57, -40), (-57, -14), (-50, 0), (-52, 26)]  # left edge of the mouse, where the side buttons sit
 
 
@@ -60,11 +60,11 @@ def body(c):
     c.close_path()
 
 
-def mouse(c, th, press):
+def mouse(c, th, forward, back):
     c.set_line_join(cairo.LINE_JOIN_ROUND)
     c.set_line_cap(cairo.LINE_CAP_ROUND)
     c.push_group()
-    for top, bottom in ((-31, -20), (0, 11)):
+    for top, bottom, press in ((-31, -20, forward), (0, 11, back)):
         color(c, th["accent"], 0.28 * press)
         side_button(c, top, bottom, 1.5 * press, 21)
         color(c, th["dim"])
@@ -170,31 +170,31 @@ def frame(t, th):
     img = cairo.ImageSurface(cairo.FORMAT_ARGB32, W * SS, H * SS)
     c = cairo.Context(img)
     c.scale(SS, SS)
-    press, dx, dy = value("press", t), value("x", t), value("y", t)
-    sideways = SIDEWAYS[0] <= t < SIDEWAYS[1]
-    axis = "x" if sideways else "y"
-    speed = value(axis, t + 0.02) - value(axis, t - 0.02)
+    press, dy = value("press", t), value("y", t)
+    single = SINGLE[0] <= t < SINGLE[1]
+    speed = value("y", t + 0.02) - value("y", t - 0.02)
 
     c.save()
-    c.translate(145 + 26 * dx, 193 - 24 * dy)
+    c.translate(145, 193 - 24 * dy)
     c.scale(0.95, 0.95)
-    mouse(c, th, press)
+    mouse(c, th, 0 if single else press, press)
     c.restore()
 
-    volume_bar(c, th, (W - 292) / 2, 4, round((50 + 40 * (dx + dy)) / 5) * 5)
+    volume_bar(c, th, (W - 292) / 2, 4, round((50 + 40 * dy) / 5) * 5)
     x = 275
-    command = "sidevol horizontal" if sideways else "sidevol vertical"
+    command = "sidevol single" if single else "default"
     c.select_font_face("Adwaita Mono")
     c.set_font_size(16)
     box(c, th, x, 137, c.text_extents(command).x_advance + 24, 32, 8)
     text(c, command, x + 12, 158.5, 16, th["text"], "Adwaita Mono")
     key(c, th, "Back", x, 183, 62, press)
-    text(c, "+", x + 75, 205, 17, th["dim"], center=True)
-    key(c, th, "Forward", x + 88, 183, 86, press)
+    if not single:
+        text(c, "+", x + 75, 205, 17, th["dim"], center=True)
+        key(c, th, "Forward", x + 88, 183, 86, press)
     for i, word in enumerate(("louder", "quieter")):
         on = speed * (1, -1)[i] > 0.004
         color(c, th["accent"] if on else th["dim"])
-        arrow(c, x + 9 + i * 104, 240, (90, -90)[i] if sideways else (0, 180)[i])
+        arrow(c, x + 9 + i * 104, 240, (0, 180)[i])
         text(c, word, x + 26 + i * 104, 245.5, 17, th["accent"] if on else th["dim"], bold=on)
     img.flush()
     return Image.frombuffer("RGBa", (W * SS, H * SS), bytes(img.get_data()), "raw", "BGRa", 0, 1).convert("RGBA")

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="İki yan tuşu basılı bir fare. Fare ileri ya da sağa gidince ses açılıyor, geri ya da sola gidince kısılıyor." width="540">
+    <img src="../demo-dark.webp" alt="Önce iki yan tuşu, sonra yalnızca biri basılı bir fare. Fare ileri gidince ses açılıyor, geri gidince kısılıyor." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Ses düğmen artık faren.</b><br>
-  İki yan tuşa birlikte bas, fareyi oynat, ses peşinden gelsin.
+  İki yan tuşa birlikte ya da istersen tek tuşa bas, fareyi oynat, ses peşinden gelsin.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ Kaldırmak için aynı klasörde `sudo make uninstall` yaz; ayarların da silins
 
 ## Kullanım
 
-**İki** yan tuşa (geri + ileri) birlikte bas ve fareyi oynat: ileri itince ses açılır, geri çekince kısılır. İmleç yerinde kalır.
+**İki tuş (varsayılan):** iki yan tuşa (geri + ileri) birlikte bas ve fareyi oynat: ileri itince ses açılır, geri çekince kısılır. İmleç yerinde kalır. Tek tek basınca yan tuşlar eskisi gibi çalışır.
 
-Tek tek basınca yan tuşlar eskisi gibi çalışır.
+**Tek tuş:** `sidevol single` yaz ve istediğin tuşu adı ekrana gelene kadar basılı tut. Artık onu basılı tutup fareyi oynatman yeter. Oynatmadan bırakırsan tuş normal işini yapar. `sidevol keybinds` ile iki tuşa dönersin.
 
-Başka tuşlar mı kullanmak istiyorsun? `sidevol keybinds` yaz. Önce birinci tuşu, sonra ikinciyi ister: her birini adı ekrana gelene kadar basılı tut. Fare tuşu, klavye tuşu ve Ctrl+C gibi birleşik tuş gönderen fare tuşu olur. Yalnızca sol tık, sağ tık ve Esc olmaz.
-
-Tek boş tuşun mu var ya da iki tuşun da aynı şeyi mi gönderiyor? `sidevol single` yaz ve bir tuş seç: onu basılı tutup fareyi oynat. Oynatmadan bırakırsan tuş normal işini yapar. `sidevol keybinds` ile iki tuşa dönersin.
+**Başka tuşlar:** `sidevol keybinds` sırayla iki tuş ister, `sidevol single` tek tuş. Fare tuşu, klavye tuşu ve Ctrl+C gibi birleşik tuş gönderen fare tuşu olur. Yalnızca sol tık, sağ tık ve Esc olmaz.
 
 ## Ayarlar
 

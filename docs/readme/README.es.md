@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../demo-light.webp">
-    <img src="../demo-dark.webp" alt="Un ratón con sus dos botones laterales pulsados. Moverlo hacia delante o a la derecha sube el volumen; hacia atrás o a la izquierda lo baja." width="540">
+    <img src="../demo-dark.webp" alt="Un ratón, primero con los dos botones laterales pulsados y después con uno solo. Moverlo hacia delante sube el volumen; hacia atrás lo baja." width="540">
   </picture>
 </p>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>Tu ratón es la rueda del volumen.</b><br>
-  Mantén pulsados los dos botones laterales, mueve el ratón y el volumen lo sigue.
+  Mantén pulsados los dos botones laterales, o solo uno si lo prefieres, mueve el ratón y el volumen lo sigue.
 </p>
 
 <p align="center">
@@ -60,13 +60,11 @@ De las dos formas sidevol arranca al momento y después cada vez que inicias el 
 
 ## Uso
 
-Mantén pulsados **los dos** botones laterales (atrás + adelante) y mueve el ratón: hacia delante sube, hacia atrás baja. El puntero se queda donde está.
+**Dos botones (por defecto):** mantén pulsados los dos botones laterales (atrás + adelante) y mueve el ratón: hacia delante sube, hacia atrás baja. El puntero se queda donde está. Pulsados de uno en uno, los botones laterales funcionan como siempre.
 
-Pulsados de uno en uno, los botones laterales funcionan como siempre.
+**Un solo botón:** ejecuta `sidevol single` y mantén pulsado el botón que quieras hasta que aparezca su nombre. A partir de ahí, basta con mantenerlo pulsado y mover el ratón. Si lo sueltas sin mover, hace lo de siempre. `sidevol keybinds` vuelve a los dos botones.
 
-¿Prefieres otros botones? Ejecuta `sidevol keybinds`. Pide el primero y después el segundo: mantén cada uno pulsado hasta que aparezca su nombre. Sirven los botones del ratón, las teclas del teclado y los botones del ratón que envían una combinación como Ctrl+C. Solo quedan fuera el clic izquierdo, el clic derecho y Esc.
-
-¿Solo tienes un botón libre, o dos que envían lo mismo? Ejecuta `sidevol single` y elige uno: mantenlo pulsado y mueve el ratón. Si lo sueltas sin mover, hace lo de siempre. `sidevol keybinds` vuelve a los dos botones.
+**Otros botones:** `sidevol keybinds` pide dos, uno después del otro, y `sidevol single` pide uno. Sirven los botones del ratón, las teclas del teclado y los botones del ratón que envían una combinación como Ctrl+C. Solo quedan fuera el clic izquierdo, el clic derecho y Esc.
 
 ## Ajustes
 
