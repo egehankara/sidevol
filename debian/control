@@ -1,0 +1,17 @@
+Source: sidevol
+Section: sound
+Priority: optional
+Maintainer: Egehan Kara <egehankara@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), libevdev-dev, libsystemd-dev, pkg-config
+Standards-Version: 4.6.0
+Homepage: https://github.com/egehankara/sidevol
+Rules-Requires-Root: no
+
+Package: sidevol
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, systemd, sudo
+Suggests: wireplumber
+Description: hold the mouse side buttons and move the mouse to change the volume
+ Hold both side buttons of the mouse and move it: forward is louder, back is
+ quieter. Pressed one at a time, the buttons work as usual. Other buttons or
+ keys can be chosen with the sidevol command. Works on Wayland and X11.

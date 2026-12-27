@@ -1,0 +1,24 @@
+# Maintainer: Egehan Kara <egehankara@users.noreply.github.com>
+pkgname=sidevol
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Hold the mouse side buttons and move the mouse to change the volume'
+arch=('x86_64')
+url='https://github.com/egehankara/sidevol'
+license=('MIT')
+depends=('glibc' 'libevdev' 'systemd' 'systemd-libs' 'sudo')
+makedepends=('git')
+optdepends=('wireplumber: for sidevol step')
+backup=('etc/sidevol.conf')
+install=sidevol.install
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+    make -C sidevol
+}
+
+package() {
+    make -C sidevol files DESTDIR="$pkgdir" prefix=/usr unitdir=/usr/lib/systemd/system
+    install -Dm644 sidevol/LICENSE "$pkgdir/usr/share/licenses/sidevol/LICENSE"
+}

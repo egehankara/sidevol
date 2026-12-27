@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+# /lib and not /usr/lib: the debhelper of Ubuntu 22.04 only finds the service there.
+override_dh_auto_install:
+	$(MAKE) files DESTDIR=$(CURDIR)/debian/sidevol prefix=/usr unitdir=/lib/systemd/system
+
+# The tests need a real /dev/uinput.
+override_dh_auto_test:
+
+# Ubuntu would use zstd, which older Debian versions cannot open.
+override_dh_builddeb:
+	dh_builddeb -- -Zxz

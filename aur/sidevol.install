@@ -1,0 +1,3 @@
+post_install() {
+    echo 'To start sidevol now and at every boot: sudo systemctl enable --now sidevol'
+}
