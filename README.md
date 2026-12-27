@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 It is for 64-bit Intel and AMD computers. To remove it, run `sudo apt remove sidevol`, or `sudo apt purge sidevol` to delete your settings too.
 
+### Arch
+
+Build it as a package, then start it:
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+To remove it, run `sudo systemctl disable --now sidevol`, then `sudo pacman -Rns sidevol`.
+
 ### Other systems, from source
 
 1. Install what it needs to build:
@@ -56,7 +70,7 @@ It is for 64-bit Intel and AMD computers. To remove it, run `sudo apt remove sid
 
 To remove it, run `sudo make uninstall` in the same folder; it asks whether to delete your settings too.
 
-Either way it starts right away, and again whenever you restart. A mouse you plug in later works too. Use only one of the two ways, not both.
+However you install it, it then starts by itself at every boot. A mouse you plug in later works too. Use only one of these ways, not several.
 
 ## Use
 

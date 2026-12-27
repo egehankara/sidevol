@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 64 bit Intel ve AMD bilgisayarlar içindir. Kaldırmak için `sudo apt remove sidevol`, ayarlarını da silmek için `sudo apt purge sidevol` yaz.
 
+### Arch
+
+Paket olarak derleyip kur, sonra başlat:
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+Kaldırmak için önce `sudo systemctl disable --now sidevol`, sonra `sudo pacman -Rns sidevol` yaz.
+
 ### Diğer sistemler, kaynaktan
 
 1. Derlemek için gerekenleri kur:
@@ -56,7 +70,7 @@ sudo apt install ./sidevol_*_amd64.deb
 
 Kaldırmak için aynı klasörde `sudo make uninstall` yaz; ayarların da silinsin mi diye sorar.
 
-İki yolda da hemen çalışmaya başlar, bilgisayarı yeniden başlatınca da kendiliğinden açılır. Sonradan taktığın fare de çalışır. İki yoldan yalnızca birini kullan.
+Hangi yolla kurarsan kur, sonrasında bilgisayar her açıldığında kendiliğinden başlar. Sonradan taktığın fare de çalışır. Bu yollardan yalnızca birini kullan.
 
 ## Kullanım
 

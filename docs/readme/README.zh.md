@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 适用于 64 位 Intel 和 AMD 电脑。要卸载，请运行 `sudo apt remove sidevol`；要同时删除设置，请运行 `sudo apt purge sidevol`。
 
+### Arch
+
+编译并安装软件包，然后启动服务：
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+要卸载，请先运行 `sudo systemctl disable --now sidevol`，再运行 `sudo pacman -Rns sidevol`。
+
 ### 其他系统，从源代码安装
 
 1. 安装编译所需的软件：
@@ -56,7 +70,7 @@ sudo apt install ./sidevol_*_amd64.deb
 
 要卸载，请在同一文件夹中运行 `sudo make uninstall`；它会询问是否同时删除设置。
 
-无论用哪种方式，sidevol 都会立即启动，之后每次开机也会自动启动。之后再接入的鼠标同样可用。两种方式只用其中一种，不要同时使用。
+无论用哪种方式安装，之后每次开机都会自动启动。之后再接入的鼠标同样可用。这些方式只用其中一种。
 
 ## 使用
 

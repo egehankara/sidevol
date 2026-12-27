@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 Es para ordenadores Intel y AMD de 64 bits. Para quitarlo, ejecuta `sudo apt remove sidevol`, o `sudo apt purge sidevol` para borrar también tus ajustes.
 
+### Arch
+
+Compila e instala el paquete y después inicia el servicio:
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+Para quitarlo, ejecuta `sudo systemctl disable --now sidevol` y después `sudo pacman -Rns sidevol`.
+
 ### Otros sistemas, desde el código fuente
 
 1. Instala lo necesario para compilar:
@@ -56,7 +70,7 @@ Es para ordenadores Intel y AMD de 64 bits. Para quitarlo, ejecuta `sudo apt rem
 
 Para quitarlo, ejecuta `sudo make uninstall` en la misma carpeta; pregunta si también quieres borrar tus ajustes.
 
-De las dos formas sidevol arranca al momento y después cada vez que inicias el ordenador. Un ratón conectado más tarde también funciona. Usa solo una de las dos formas, no ambas.
+Lo instales como lo instales, después sidevol arranca solo cada vez que inicias el ordenador. Un ratón conectado más tarde también funciona. Usa solo una de estas formas.
 
 ## Uso
 

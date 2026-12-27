@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 64비트 Intel 및 AMD 컴퓨터용입니다. 제거하려면 `sudo apt remove sidevol`을, 설정까지 지우려면 `sudo apt purge sidevol`을 실행하세요.
 
+### Arch
+
+패키지로 빌드해 설치한 뒤 서비스를 시작하세요.
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+제거하려면 `sudo systemctl disable --now sidevol`을 실행한 다음 `sudo pacman -Rns sidevol`을 실행하세요.
+
 ### 다른 시스템, 소스에서 설치
 
 1. 빌드에 필요한 것을 설치하세요.
@@ -56,7 +70,7 @@ sudo apt install ./sidevol_*_amd64.deb
 
 제거하려면 같은 폴더에서 `sudo make uninstall`을 실행하세요. 설정도 지울지 물어봅니다.
 
-어느 방법이든 바로 시작되고, 이후 컴퓨터를 켤 때마다 자동으로 시작됩니다. 나중에 연결한 마우스도 작동합니다. 두 방법 중 하나만 사용하세요.
+어떤 방법으로 설치하든 이후에는 컴퓨터를 켤 때마다 자동으로 시작됩니다. 나중에 연결한 마우스도 작동합니다. 이 방법들 중 하나만 사용하세요.
 
 ## 사용법
 

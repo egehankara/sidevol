@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 Pakiet jest przeznaczony dla 64-bitowych komputerów z procesorem Intel lub AMD. Aby usunąć program, wpisz `sudo apt remove sidevol`, a żeby usunąć też ustawienia, `sudo apt purge sidevol`.
 
+### Arch
+
+Zbuduj i zainstaluj pakiet, a potem uruchom usługę:
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+Aby usunąć program, wpisz `sudo systemctl disable --now sidevol`, a potem `sudo pacman -Rns sidevol`.
+
 ### Inne systemy, ze źródeł
 
 1. Zainstaluj to, co jest potrzebne do kompilacji:
@@ -56,7 +70,7 @@ Pakiet jest przeznaczony dla 64-bitowych komputerów z procesorem Intel lub AMD.
 
 Aby usunąć program, wpisz `sudo make uninstall` w tym samym folderze; polecenie zapyta, czy usunąć też ustawienia.
 
-W obu przypadkach sidevol uruchamia się od razu, a potem przy każdym starcie komputera. Mysz podłączona później też działa. Użyj tylko jednego z dwóch sposobów, nie obu.
+Niezależnie od sposobu instalacji sidevol uruchamia się potem sam przy każdym starcie komputera. Mysz podłączona później też działa. Użyj tylko jednego z tych sposobów.
 
 ## Używanie
 

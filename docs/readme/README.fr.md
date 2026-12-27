@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 Il est destiné aux ordinateurs Intel et AMD 64 bits. Pour le supprimer, lancez `sudo apt remove sidevol`, ou `sudo apt purge sidevol` pour effacer aussi vos réglages.
 
+### Arch
+
+Compilez et installez le paquet, puis démarrez le service :
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+Pour le supprimer, lancez `sudo systemctl disable --now sidevol`, puis `sudo pacman -Rns sidevol`.
+
 ### Autres systèmes, depuis les sources
 
 1. Installez ce qu'il faut pour compiler :
@@ -56,7 +70,7 @@ Il est destiné aux ordinateurs Intel et AMD 64 bits. Pour le supprimer, lancez 
 
 Pour le supprimer, lancez `sudo make uninstall` dans le même dossier ; la commande demande s'il faut aussi effacer vos réglages.
 
-Dans les deux cas, sidevol démarre aussitôt, puis à chaque démarrage de l'ordinateur. Une souris branchée plus tard fonctionne aussi. N'utilisez qu'une des deux méthodes, pas les deux.
+Quelle que soit la méthode, sidevol démarre ensuite tout seul à chaque démarrage de l'ordinateur. Une souris branchée plus tard fonctionne aussi. N'utilisez qu'une seule de ces méthodes.
 
 ## Utilisation
 

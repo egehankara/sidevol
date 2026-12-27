@@ -35,6 +35,20 @@ sudo apt install ./sidevol_*_amd64.deb
 
 64ビットの Intel / AMD 用です。削除するには `sudo apt remove sidevol`、設定も消すには `sudo apt purge sidevol` を実行します。
 
+### Arch
+
+パッケージとしてビルドしてインストールし、サービスを開始します。
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://github.com/egehankara/sidevol
+cd sidevol/aur
+makepkg -si
+sudo systemctl enable --now sidevol
+```
+
+削除するには、`sudo systemctl disable --now sidevol` を実行してから `sudo pacman -Rns sidevol` を実行します。
+
 ### その他のシステム(ソースから)
 
 1. ビルドに必要なものをインストールします。
@@ -56,7 +70,7 @@ sudo apt install ./sidevol_*_amd64.deb
 
 削除するには、同じフォルダーで `sudo make uninstall` を実行します。設定も消すかどうか聞かれます。
 
-どちらの方法でもすぐに動き始め、その後はパソコンの起動時に自動で始まります。後から接続したマウスでも使えます。2つの方法のうち、どちらか一方だけを使ってください。
+どの方法でインストールしても、その後はパソコンの起動時に自動で始まります。後から接続したマウスでも使えます。これらの方法のうち、1つだけを使ってください。
 
 ## 使い方
 
