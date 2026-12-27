@@ -26,6 +26,7 @@ number() {
 case $#:$1 in
     0:)
         grep '^[^#]' "$conf" # not [A-Z]: in a Turkish locale that range has no I
+        systemctl is-active --quiet sidevol || printf '\nsidevol is not running. To see why: systemctl status sidevol\n'
         echo
         usage
         exit ;;

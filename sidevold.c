@@ -85,8 +85,10 @@ static void set_volume(int change) {
         snprintf(amount, sizeof amount, "%d%%%c", abs(change), change > 0 ? '+' : '-');
         // The mouse waits for this, so a hung sound server must not block it.
         // The limit is only for louder: it would also pull a volume above 100% straight down to 100%.
+        // Louder also unmutes, like the volume keys do.
         if (change > 0)
-            execlp("timeout", "timeout", "1", "wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", amount, NULL);
+            execlp("timeout", "timeout", "1", "sh", "-c",
+                   "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ \"$0\"", amount, NULL);
         else
             execlp("timeout", "timeout", "1", "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", amount, NULL);
         _exit(127);

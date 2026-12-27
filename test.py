@@ -266,7 +266,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert got() == [], "no volume keys when the amount is set"
         send(release(BACK), release(FWD))
     with open(f"{tmp}/log") as f:
-        assert f.read().split("\n")[:-1] == ["set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6%+", "set-volume @DEFAULT_AUDIO_SINK@ 3%-"]
+        assert f.read().split("\n")[:-1] == ["set-mute @DEFAULT_AUDIO_SINK@ 0", "set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 6%+", "set-volume @DEFAULT_AUDIO_SINK@ 3%-"]
 
 for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, {"VOLUME_STEP": "101"},
             {"BUTTONS": "BTN_LEFT"}, {"BUTTONS": "BTN_SIDE,"}, {"BUTTONS": "BTN_SIDE,BTN_SIDE"}, {"BUTTONS": "BTN_LEFT,BTN_SIDE"}, {"BUTTONS": "BTN_SIDE,x"}, {"BUTTONS": "BTN_SIDE,BTN_EXTRA,"},
@@ -280,7 +280,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with open("sidevol") as f, open("sidevol.conf") as c, open(conf, "w") as out:
         script = f.read().replace("/etc/sidevol.conf", conf).replace("/usr/local/bin/sidevold", f"{tmp}/sidevold")
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
-    for name, body in (("id", "echo 0"), ("wpctl", ""), ("systemctl", f'echo "$@" >> {tmp}/log'),
+    for name, body in (("id", "echo 0"), ("wpctl", ""), ("systemctl", f'[ "$1" = is-active ] && exec test ! -e {tmp}/stopped; echo "$@" >> {tmp}/log'),
                        ("sidevold", f'echo "$1" >> {tmp}/log; cat {tmp}/learned')):
         with open(f"{tmp}/{name}", "w") as f:
             f.write(f"#!/bin/sh\n{body}\n")
@@ -294,6 +294,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert cli(*args).returncode == 0, args
     shown = "DIRECTION=horizontal\nSENSITIVITY=25\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=3\n"
     assert cli().stdout.startswith(shown)
+    assert "not running" not in cli().stdout
+    open(f"{tmp}/stopped", "w").close()
+    assert "sidevol is not running" in cli().stdout, "says so when the service is down"
+    os.remove(f"{tmp}/stopped")
     for args in (["help"], ["he"], ["-h"], ["--help"]):
         assert cli(*args).returncode == 0 and "sensitivity <1-100>" in cli(*args).stdout
     for args in (["up"], ["sensitivity"], ["sensitivity", "0"], ["step", "101"], ["step", "2/x"], ["step", ""], ["vertical", "1"]):
