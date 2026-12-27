@@ -4,6 +4,8 @@ Description=Volume control with held mouse buttons
 StartLimitIntervalSec=0
 
 [Service]
+# It reports what is missing, for the sidevol command.
+NotifyAccess=main
 ExecStart=/usr/local/bin/sidevold
 EnvironmentFile=-/etc/sidevol.conf
 Restart=on-failure

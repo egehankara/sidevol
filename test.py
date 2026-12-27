@@ -1,5 +1,5 @@
 """End-to-end check with a fake mouse. Needs python-evdev and access to /dev/uinput."""
-import os, select, subprocess, tempfile, threading, time
+import os, select, socket, subprocess, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from evdev import InputDevice, UInput, ecodes as e, list_devices
@@ -210,6 +210,26 @@ with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5e"):
     clone = copy_of(fake)
     fake.close()
 
+# What the service reports to systemd. Only mouse buttons here: a key would make it take the real mice too.
+with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as systemd:
+    systemd.bind(f"{tmp}/notify")
+    systemd.settimeout(3)
+    status = lambda: systemd.recv(4096).decode().removeprefix("STATUS=")
+    with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5f", NOTIFY_SOCKET=f"{tmp}/notify"):
+        assert status().startswith("No connected mouse or keyboard has"), "nothing plugged in"
+        second, mouse = plug("sidevol test second", 0x7A5F), plug()
+        assert status() == "", "all found"
+        mouse.close()
+        assert status().startswith("No connected mouse or keyboard has"), "unplugged"
+        mouse = UInput(MOUSE, name=NAME, vendor=0x1209, product=0x7A5E)
+        assert status() == ""
+    mouse.device.grab()
+    with daemon(BUTTONS="BTN_SIDE@1209:7a5e,BTN_EXTRA@1209:7a5f", NOTIFY_SOCKET=f"{tmp}/notify"):
+        assert status().startswith("Another program"), "held by another program"
+        mouse.close()
+        assert status().startswith("No connected mouse or keyboard has"), "the held one is gone"
+    second.close()
+
 def learn(*events, option="--learn"):
     mouse, extra, keyboard = plug(), plug("sidevol test extra", caps=KEYBOARD), plug("sidevol test keyboard", 0x7A5F, KEYBOARD)
     proc = subprocess.Popen(["./sidevold", option, "/dev/null", *(d.device.path for d in (mouse, extra, keyboard))],
@@ -278,23 +298,28 @@ for bad in ({"SENSITIVITY": "0"}, {"SENSITIVITY": "fast"}, {"DIRECTION": "up"}, 
 with tempfile.TemporaryDirectory() as tmp:
     conf = f"{tmp}/sidevol.conf"
     with open("sidevol") as f, open("sidevol.conf") as c, open(conf, "w") as out:
-        script = f.read().replace("/etc/sidevol.conf", conf).replace("/usr/local/bin/sidevold", f"{tmp}/sidevold")
+        script = f.read().replace("/etc/sidevol.conf", conf)
         out.write(c.read().replace("VOLUME_STEP=0\n", ""))  # a missing line is added
-    for name, body in (("id", "echo 0"), ("wpctl", ""), ("systemctl", f'[ "$1" = is-active ] && exec test ! -e {tmp}/stopped; echo "$@" >> {tmp}/log'),
+    for name, body in (("id", "echo 0"), ("wpctl", ""), ("systemctl", f'[ "$1" = is-active ] && exec test ! -e {tmp}/stopped; [ "$1" = show ] && exec cat {tmp}/status; echo "$@" >> {tmp}/log'),
                        ("sidevold", f'echo "$1" >> {tmp}/log; cat {tmp}/learned')):
         with open(f"{tmp}/{name}", "w") as f:
             f.write(f"#!/bin/sh\n{body}\n")
         os.chmod(f"{tmp}/{name}", 0o755)
 
     def cli(*args, script=script):
-        return subprocess.run(["sh", "-c", script, "sidevol", *args], capture_output=True, text=True,
+        return subprocess.run(["sh", "-c", script, f"{tmp}/sidevol", *args], capture_output=True, text=True,
                               env=os.environ | {"PATH": f"{tmp}:{os.environ['PATH']}"})
 
     for args in (["horizontal"], ["sensitivity", "25"], ["step", "3"]):
         assert cli(*args).returncode == 0, args
     shown = "DIRECTION=horizontal\nSENSITIVITY=25\nBUTTONS=BTN_SIDE,BTN_EXTRA\nVOLUME_STEP=3\n"
     assert cli().stdout.startswith(shown)
-    assert "not running" not in cli().stdout
+    with open(f"{tmp}/status", "w") as f:
+        f.write("\n")
+    assert cli().stdout.startswith(shown + "\nUsage"), "nothing to say when all is well"
+    with open(f"{tmp}/status", "w") as f:
+        f.write("No mouse is connected.\n")
+    assert cli().stdout.startswith(shown + "\nNo mouse is connected.\n\nUsage"), "shows what the service reports"
     open(f"{tmp}/stopped", "w").close()
     assert "sidevol is not running" in cli().stdout, "says so when the service is down"
     os.remove(f"{tmp}/stopped")

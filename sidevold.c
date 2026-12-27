@@ -17,6 +17,7 @@
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
+#include <systemd/sd-daemon.h>
 #include <systemd/sd-login.h>
 #include <time.h>
 #include <unistd.h>
@@ -52,7 +53,7 @@ typedef struct { // what one button sends
 static Device devices[MAX];
 static Key keys[2 * COMBO]; // everything the chosen buttons send; the gesture needs all of it down
 static int key_count, queue[2 * COMBO], queued; // the queue holds keys back
-static int watching, single, gesture, moved, aside, steps;
+static int watching, single, gesture, moved, aside, steps, changed;
 static int horizontal, distance, percent;
 static Device *mover;
 static long deadline;
@@ -225,7 +226,27 @@ static int anything_held(int fd) {
     return 0;
 }
 
+// Tells systemd what is missing, if anything. The sidevol command shows it.
+static void report(int busy) {
+    static const char *last;
+    int mouse = 0, found = 0;
+    for (int i = 0; i < MAX; i++) mouse |= devices[i].fd >= 0 && is_mouse(devices[i].dev);
+    for (int k = 0; k < key_count; k++)
+        for (int i = 0; i < MAX; i++)
+            if (devices[i].fd >= 0 && libevdev_has_event_code(devices[i].dev, EV_KEY, keys[k].code) &&
+                (!(keys[k].vendor || keys[k].product) || has_id(devices[i].dev, &keys[k]))) {
+                found++;
+                break;
+            }
+    const char *now = mouse && found == key_count ? ""
+        : busy ? "Another program, such as keyd or input-remapper, is holding the mouse or keyboard. Close it, then run: sudo systemctl restart sidevol"
+        : found < key_count ? "No connected mouse or keyboard has the chosen buttons. To choose others: sidevol keybinds"
+        : "No mouse is connected.";
+    if (now != last) sd_notifyf(0, "STATUS=%s", last = now);
+}
+
 // Takes over a device if it is needed. Returns 1 when that has to wait: a key held now would get stuck on the desktop.
+// Returns 2 when another program holds it.
 static int take(const char *path) {
     Device *d = NULL;
     for (int i = 0; i < MAX; i++) {
@@ -244,6 +265,7 @@ static int take(const char *path) {
     if ((wait = anything_held(fd))) goto no;
     if ((rc = libevdev_grab(dev, LIBEVDEV_GRAB)) < 0) {
         fprintf(stderr, "%s: %s (is another remapper using it?)\n", libevdev_get_name(dev), strerror(-rc));
+        if (rc == -EBUSY) wait = 2;
         goto no;
     }
     libevdev_enable_event_code(dev, EV_KEY, KEY_VOLUMEUP, NULL);
@@ -278,6 +300,7 @@ static void drop(Device *d) {
     libevdev_free(d->dev);
     close(d->fd);
     d->fd = -1;
+    changed = 1;
 }
 
 static void drain(Device *d) {
@@ -304,21 +327,24 @@ static void copy_lights(Device *d) {
 static int run(int count, char **paths) {
     // IN_ATTRIB: without root, a new device can only be opened once udev has set its permissions.
     // Only new devices are looked at. Opening them all takes long enough to see the pointer stop.
-    static char look[NODES];
+    static char look[NODES]; // 1: look at it, 2: another program holds it
     int notify = -1, scan = 1;
     if (watching || count > NODES) count = NODES;
     memset(look, 1, sizeof look);
-    if (watching && ((notify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0 || inotify_add_watch(notify, "/dev/input", IN_CREATE | IN_ATTRIB) < 0))
+    if (watching && ((notify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0 || inotify_add_watch(notify, "/dev/input", IN_CREATE | IN_ATTRIB | IN_DELETE) < 0))
         return perror("/dev/input"), 1;
     for (;;) {
         if (scan) {
             scan = 0;
+            changed = 1;
             for (int i = 0; i < count; i++) {
                 char path[32];
                 snprintf(path, sizeof path, "/dev/input/event%d", i);
-                if (look[i]) scan |= look[i] = take(watching ? path : paths[i]);
+                if (look[i] == 1) scan |= (look[i] = take(watching ? path : paths[i])) == 1;
             }
         }
+        if (changed) report(memchr(look, 2, sizeof look) != NULL);
+        changed = 0;
         if (steps) apply_steps();
         long wait = scan ? RETRY_MS : -1;
         if (queued && !(single && queued == key_count)) {

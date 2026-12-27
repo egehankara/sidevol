@@ -26,7 +26,12 @@ number() {
 case $#:$1 in
     0:)
         grep '^[^#]' "$conf" # not [A-Z]: in a Turkish locale that range has no I
-        systemctl is-active --quiet sidevol || printf '\nsidevol is not running. To see why: systemctl status sidevol\n'
+        if systemctl is-active --quiet sidevol; then
+            problem=$(systemctl show -p StatusText --value sidevol)
+        else
+            problem='sidevol is not running. To see why: systemctl status sidevol'
+        fi
+        [ -z "$problem" ] || printf '\n%s\n' "$problem"
         echo
         usage
         exit ;;
@@ -54,7 +59,7 @@ if [ "$name" = BUTTONS ]; then
     systemctl stop sidevol
     echo "Choose the $which."
     echo "Hold $hold until its name appears. Esc cancels."
-    value=$(/usr/local/bin/sidevold $learn /dev/input/event*) || exit 1
+    value=$("${0%/*}/sidevold" $learn /dev/input/event*) || exit 1
 fi
 
 if grep -q "^$name=" "$conf" 2>/dev/null; then
